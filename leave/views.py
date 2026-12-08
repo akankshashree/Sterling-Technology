@@ -1,0 +1,356 @@
+import calendar
+import os
+from datetime import date
+from decimal import Decimal
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Sum
+from django.http import FileResponse, Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from accounts.models import Notification, User
+from accounts.permissions import director_required
+from accounts.services import log_audit, notify_directors, notify_user
+from core.excel_utils import build_excel_buffer
+from leave.forms import HolidayForm, LeaveApplyForm, LeaveTypeForm
+from leave.models import Holiday, LeaveBalance, LeaveRequest, LeaveType
+from leave.services import (
+    calculate_leave_days,
+    ensure_employee_balances,
+    trainer_leave_overlap_warning,
+)
+
+
+@login_required
+def my_leaves_view(request):
+    today = timezone.localdate()
+    balances = ensure_employee_balances(request.user, today.year)
+    form = LeaveApplyForm(request.POST or None, request.FILES or None)
+
+    if request.method == 'POST' and form.is_valid():
+        leave_req = form.save(commit=False)
+        leave_req.employee = request.user
+        leave_req.total_days = calculate_leave_days(
+            leave_req.from_date, leave_req.to_date, leave_req.is_half_day
+        )
+        # Check balance for paid leave types
+        if leave_req.leave_type.is_paid:
+            bal = LeaveBalance.objects.filter(
+                employee=request.user,
+                leave_type=leave_req.leave_type,
+                year=leave_req.from_date.year,
+            ).first()
+            if bal is None:
+                ensure_employee_balances(request.user, leave_req.from_date.year)
+                bal = LeaveBalance.objects.get(
+                    employee=request.user,
+                    leave_type=leave_req.leave_type,
+                    year=leave_req.from_date.year,
+                )
+            if leave_req.total_days > bal.remaining_days:
+                messages.warning(
+                    request,
+                    f'Note: Requested {leave_req.total_days} day(s) exceeds your remaining {leave_req.leave_type.name} balance ({bal.remaining_days}).',
+                )
+        leave_req.save()
+        log_audit(
+            request.user,
+            'LEAVE_APPLIED',
+            'LeaveRequest',
+            leave_req.pk,
+            f'{request.user.full_name} applied for {leave_req.total_days}d {leave_req.leave_type.code} ({leave_req.from_date:%d-%m-%Y} to {leave_req.to_date:%d-%m-%Y}).',
+            request=request,
+        )
+        notify_directors(
+            title=f'Leave request: {request.user.full_name}',
+            message=f'{request.user.full_name} requested {leave_req.total_days} day(s) of {leave_req.leave_type.name} from {leave_req.from_date:%d-%m-%Y} to {leave_req.to_date:%d-%m-%Y}.',
+            link='/leave/approvals/',
+            category=Notification.Category.LEAVE,
+            send_email=False,
+        )
+        messages.success(request, 'Leave request submitted.')
+        return redirect('leave:my_leaves')
+
+    requests_qs = LeaveRequest.objects.filter(employee=request.user).select_related('leave_type', 'reviewed_by')
+    paginator = Paginator(requests_qs, 15)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    return render(request, 'leave/my_leaves.html', {
+        'balances': balances,
+        'form': form,
+        'page_obj': page_obj,
+        'current_year': today.year,
+        'page_title': 'My Leave',
+    })
+
+
+@login_required
+@require_POST
+def cancel_leave_view(request, pk):
+    leave_req = get_object_or_404(LeaveRequest, pk=pk, employee=request.user)
+    if leave_req.status != LeaveRequest.Status.PENDING:
+        messages.error(request, 'Only pending leave requests can be cancelled.')
+        return redirect('leave:my_leaves')
+    leave_req.status = LeaveRequest.Status.CANCELLED
+    leave_req.save(update_fields=['status'])
+    log_audit(
+        request.user,
+        'LEAVE_CANCELLED',
+        'LeaveRequest',
+        leave_req.pk,
+        f'{request.user.full_name} cancelled leave request #{leave_req.pk}.',
+        request=request,
+    )
+    messages.success(request, 'Leave request cancelled.')
+    return redirect('leave:my_leaves')
+
+
+@director_required
+def leave_approval_queue_view(request):
+    status_filter = request.GET.get('status', LeaveRequest.Status.PENDING)
+    qs = LeaveRequest.objects.select_related('employee', 'leave_type', 'reviewed_by')
+    if status_filter and status_filter != 'ALL':
+        qs = qs.filter(status=status_filter)
+
+    items = []
+    for req in qs[:50]:
+        warning = None
+        if req.status == LeaveRequest.Status.PENDING and req.employee.is_trainer:
+            warning = trainer_leave_overlap_warning(req.from_date, req.to_date, exclude_request_id=req.pk)
+        items.append({'req': req, 'trainer_warning': warning})
+
+    return render(request, 'leave/approval_queue.html', {
+        'items': items,
+        'status_filter': status_filter,
+        'page_title': 'Leave Approvals',
+    })
+
+
+@director_required
+@require_POST
+def leave_decision_view(request, pk):
+    leave_req = get_object_or_404(
+        LeaveRequest.objects.select_related('employee', 'leave_type'),
+        pk=pk,
+        status=LeaveRequest.Status.PENDING,
+    )
+    decision = request.POST.get('decision')
+    comment = request.POST.get('comment', '').strip()
+    if decision not in ('approve', 'reject'):
+        messages.error(request, 'Invalid action.')
+        return redirect('leave:approval_queue')
+
+    with transaction.atomic():
+        if decision == 'approve':
+            leave_req.status = LeaveRequest.Status.APPROVED
+            bal, _ = LeaveBalance.objects.get_or_create(
+                employee=leave_req.employee,
+                leave_type=leave_req.leave_type,
+                year=leave_req.from_date.year,
+                defaults={'allocated_days': leave_req.leave_type.default_annual_quota, 'used_days': Decimal('0.0')},
+            )
+            bal.used_days += leave_req.total_days
+            bal.save(update_fields=['used_days'])
+        else:
+            leave_req.status = LeaveRequest.Status.REJECTED
+
+        leave_req.reviewed_by = request.user
+        leave_req.review_comment = comment
+        leave_req.reviewed_at = timezone.now()
+        leave_req.save()
+
+    log_audit(
+        request.user,
+        f'LEAVE_{leave_req.status}',
+        'LeaveRequest',
+        leave_req.pk,
+        f'Director {leave_req.status.lower()} {leave_req.employee.full_name}\'s {leave_req.leave_type.name} ({leave_req.from_date:%d-%m-%Y} to {leave_req.to_date:%d-%m-%Y}).',
+        request=request,
+    )
+    notify_user(
+        leave_req.employee,
+        title=f'Leave {leave_req.status.lower()}',
+        message=(
+            f'Your {leave_req.leave_type.name} request for {leave_req.from_date:%d-%m-%Y} to '
+            f'{leave_req.to_date:%d-%m-%Y} ({leave_req.total_days} day(s)) was {leave_req.status.lower()}.'
+            + (f'\nDirector comment: {comment}' if comment else '')
+        ),
+        link='/leave/me/',
+        category=Notification.Category.LEAVE,
+        send_email=True,
+    )
+    messages.success(request, f'Leave request {leave_req.status.lower()}.')
+    return redirect('leave:approval_queue')
+
+
+@login_required
+def leave_calendar_view(request):
+    today = timezone.localdate()
+    try:
+        year = int(request.GET.get('year', today.year))
+        month = int(request.GET.get('month', today.month))
+        if not (1 <= month <= 12):
+            raise ValueError
+    except ValueError:
+        year, month = today.year, today.month
+
+    _, last_day = calendar.monthrange(year, month)
+    start_date = date(year, month, 1)
+    end_date = date(year, month, last_day)
+
+    approved_leaves = LeaveRequest.objects.filter(
+        status=LeaveRequest.Status.APPROVED,
+        from_date__lte=end_date,
+        to_date__gte=start_date,
+    ).select_related('employee', 'leave_type')
+    holidays = {h.date: h for h in Holiday.objects.filter(date__gte=start_date, date__lte=end_date)}
+
+    cal = calendar.Calendar(firstweekday=0)
+    weeks = []
+    for week in cal.monthdatescalendar(year, month):
+        week_cells = []
+        for d in week:
+            day_leaves = [lr for lr in approved_leaves if lr.from_date <= d <= lr.to_date]
+            trainer_count = sum(1 for lr in day_leaves if lr.employee.is_trainer)
+            week_cells.append({
+                'date': d,
+                'in_month': d.month == month,
+                'is_today': d == today,
+                'holiday': holidays.get(d),
+                'leaves': day_leaves,
+                'trainer_overload': trainer_count >= 2,
+            })
+        weeks.append(week_cells)
+
+    prev_month = (month - 1) if month > 1 else 12
+    prev_year = year if month > 1 else year - 1
+    next_month = (month + 1) if month < 12 else 1
+    next_year = year if month < 12 else year + 1
+
+    return render(request, 'leave/calendar.html', {
+        'weeks': weeks,
+        'month_name': calendar.month_name[month],
+        'year': year,
+        'month': month,
+        'prev_year': prev_year,
+        'prev_month': prev_month,
+        'next_year': next_year,
+        'next_month': next_month,
+        'page_title': 'Leave Calendar',
+    })
+
+
+@director_required
+def leave_report_view(request):
+    """LEV-06: Per-employee total leaves taken, by type, with reasons, over any period."""
+    today = timezone.localdate()
+    from_str = request.GET.get('from_date', f'{today.year}-01-01')
+    to_str = request.GET.get('to_date', today.isoformat())
+    emp_id = request.GET.get('employee', '').strip()
+
+    qs = LeaveRequest.objects.filter(status=LeaveRequest.Status.APPROVED).select_related('employee', 'leave_type')
+    if from_str:
+        qs = qs.filter(from_date__gte=from_str)
+    if to_str:
+        qs = qs.filter(to_date__lte=to_str)
+    if emp_id:
+        qs = qs.filter(employee_id=emp_id)
+
+    summary = (
+        qs.values('employee__id', 'employee__full_name', 'leave_type__name')
+        .annotate(total=Sum('total_days'))
+        .order_by('employee__full_name', 'leave_type__name')
+    )
+
+    if request.GET.get('export') == 'excel':
+        rows = [
+            [
+                lr.employee.full_name,
+                lr.leave_type.name,
+                lr.from_date.strftime('%d-%m-%Y'),
+                lr.to_date.strftime('%d-%m-%Y'),
+                float(lr.total_days),
+                lr.reason,
+            ]
+            for lr in qs.order_by('employee__full_name', 'from_date')
+        ]
+        buf = build_excel_buffer([{
+            'title': 'Leave Report',
+            'headers': ['Employee', 'Leave Type', 'From', 'To', 'Days', 'Reason'],
+            'rows': rows,
+        }])
+        resp = HttpResponse(
+            buf.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        resp['Content-Disposition'] = 'attachment; filename="leave_report.xlsx"'
+        return resp
+
+    employees = User.objects.filter(is_active=True).order_by('full_name')
+    return render(request, 'leave/report.html', {
+        'requests': qs.order_by('-from_date'),
+        'summary': summary,
+        'employees': employees,
+        'from_date': from_str,
+        'to_date': to_str,
+        'selected_emp': emp_id,
+        'page_title': 'Leave Report',
+    })
+
+
+@director_required
+def leave_policy_view(request):
+    """LEV-09: Configure leave types, yearly quotas, and holiday list."""
+    type_form = LeaveTypeForm()
+    holiday_form = HolidayForm()
+    today = timezone.localdate()
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'add_type':
+            type_form = LeaveTypeForm(request.POST)
+            if type_form.is_valid():
+                lt = type_form.save()
+                log_audit(request.user, 'LEAVE_TYPE_CREATED', 'LeaveType', lt.pk, f'Created leave type {lt.name}.', request=request)
+                messages.success(request, f'Leave type "{lt.name}" added.')
+                return redirect('leave:policy')
+        elif action == 'add_holiday':
+            holiday_form = HolidayForm(request.POST)
+            if holiday_form.is_valid():
+                h = holiday_form.save()
+                log_audit(request.user, 'HOLIDAY_CREATED', 'Holiday', h.pk, f'Added holiday {h.name} on {h.date:%d-%m-%Y}.', request=request)
+                messages.success(request, f'Holiday "{h.name}" added.')
+                return redirect('leave:policy')
+        elif action == 'sync_quotas':
+            for emp in User.objects.filter(is_active=True):
+                ensure_employee_balances(emp, today.year)
+            messages.success(request, f'Initialized missing {today.year} leave balances for all active staff.')
+            return redirect('leave:policy')
+        elif action == 'delete_holiday':
+            h = get_object_or_404(Holiday, pk=request.POST.get('holiday_id'))
+            h.delete()
+            messages.success(request, 'Holiday removed.')
+            return redirect('leave:policy')
+
+    return render(request, 'leave/policy.html', {
+        'leave_types': LeaveType.objects.all(),
+        'holidays': Holiday.objects.all(),
+        'type_form': type_form,
+        'holiday_form': holiday_form,
+        'current_year': today.year,
+        'page_title': 'Leave Policy & Holidays',
+    })
+
+
+@login_required
+def leave_attachment_download_view(request, pk):
+    lr = get_object_or_404(LeaveRequest, pk=pk)
+    if not (request.user.is_director or lr.employee_id == request.user.id):
+        raise PermissionDenied('You do not have permission to view this attachment.')
+    if not lr.attachment or not os.path.exists(lr.attachment.path):
+        raise Http404('Attachment not found.')
+    return FileResponse(open(lr.attachment.path, 'rb'), as_attachment=True, filename=os.path.basename(lr.attachment.name))

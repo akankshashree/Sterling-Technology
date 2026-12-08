@@ -1,0 +1,169 @@
+from decimal import Decimal
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+from core.validators import validate_upload_file
+
+
+class IncomeEntry(models.Model):
+    """FIN-01 / FIN-04 / Q1: Training income per school and course, entered manually."""
+
+    class PaymentStatus(models.TextChoices):
+        PENDING = 'PENDING', 'Pending'
+        RECEIVED = 'RECEIVED', 'Received'
+
+    school = models.ForeignKey('training.School', on_delete=models.PROTECT, related_name='income_entries')
+    course = models.ForeignKey('training.Course', on_delete=models.PROTECT, related_name='income_entries')
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    entry_date = models.DateField(default=timezone.localdate, db_index=True)
+    payment_status = models.CharField(
+        max_length=20,
+        choices=PaymentStatus.choices,
+        default=PaymentStatus.PENDING,
+        db_index=True,
+    )
+    received_date = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-entry_date', '-created_at']
+        verbose_name_plural = 'Income entries'
+
+    def __str__(self):
+        return f'{self.school.name} — {self.course.code} (₹{self.amount})'
+
+
+class Expense(models.Model):
+    """FIN-02 / FIN-03: Academy expenses by category with optional bill upload."""
+
+    class Category(models.TextChoices):
+        SALARIES = 'SALARIES', 'Salaries'
+        ADVERTISEMENT = 'ADVERTISEMENT', 'Advertisement'
+        TRAVEL = 'TRAVEL', 'Travel'
+        EQUIPMENT = 'EQUIPMENT', 'Equipment'
+        RENT_UTILITIES = 'RENT_UTILITIES', 'Rent & Utilities'
+        OTHER = 'OTHER', 'Other'
+
+    category = models.CharField(max_length=30, choices=Category.choices, db_index=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    expense_date = models.DateField(default=timezone.localdate, db_index=True)
+    paid_by = models.CharField(max_length=120, help_text='Person or account that paid.')
+    description = models.CharField(max_length=255, blank=True)
+    bill = models.FileField(
+        upload_to='expense_bills/%Y/%m/',
+        blank=True,
+        null=True,
+        validators=[validate_upload_file],
+    )
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-expense_date', '-created_at']
+
+    def __str__(self):
+        return f'{self.get_category_display()} — ₹{self.amount} ({self.expense_date:%d-%m-%Y})'
+
+
+class SalaryStructure(models.Model):
+    """FIN-05: Per-employee salary structure (basic, allowances, deductions)."""
+
+    employee = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='salary_structure',
+    )
+    basic_salary = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    hra = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), verbose_name='HRA')
+    travel_allowance = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    other_allowances = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    pf_deduction = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), verbose_name='PF Deduction')
+    professional_tax = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    other_deductions = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['employee__full_name']
+
+    def __str__(self):
+        return f'Salary Structure — {self.employee.full_name}'
+
+    @property
+    def total_allowances(self):
+        return self.hra + self.travel_allowance + self.other_allowances
+
+    @property
+    def gross_salary(self):
+        return self.basic_salary + self.total_allowances
+
+    @property
+    def total_standard_deductions(self):
+        return self.pf_deduction + self.professional_tax + self.other_deductions
+
+
+class SalaryRun(models.Model):
+    """FIN-06 / Q4: Monthly salary processing batch."""
+
+    class Status(models.TextChoices):
+        DRAFT = 'DRAFT', 'Draft'
+        FINALISED = 'FINALISED', 'Finalised'
+        PAID = 'PAID', 'Paid'
+
+    year = models.PositiveIntegerField()
+    month = models.PositiveIntegerField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    finalised_at = models.DateTimeField(null=True, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ('year', 'month')
+        ordering = ['-year', '-month']
+
+    def __str__(self):
+        return f'Salary Run {self.month:02d}-{self.year} ({self.get_status_display()})'
+
+    @property
+    def total_net_pay(self):
+        return sum((p.net_pay for p in self.payslips.all()), Decimal('0.00'))
+
+
+class Payslip(models.Model):
+    """FIN-06 / FIN-07 / Q4: Employee monthly payslip."""
+
+    salary_run = models.ForeignKey(SalaryRun, on_delete=models.CASCADE, related_name='payslips')
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='payslips')
+    working_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal('26.0'))
+    present_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal('0.0'))
+    unpaid_leave_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal('0.0'))
+
+    basic_salary = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    allowances = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    gross_earnings = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    standard_deductions = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    unpaid_leave_deduction = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    total_deductions = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    net_pay = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+
+    status = models.CharField(
+        max_length=20,
+        choices=SalaryRun.Status.choices,
+        default=SalaryRun.Status.DRAFT,
+        db_index=True,
+    )
+    notes = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        unique_together = ('salary_run', 'employee')
+        ordering = ['employee__full_name']
+
+    def __str__(self):
+        return f'Payslip {self.employee.full_name} ({self.salary_run.month:02d}-{self.salary_run.year})'
+
+    def recalculate(self):
+        self.gross_earnings = (self.basic_salary + self.allowances).quantize(Decimal('0.01'))
+        self.total_deductions = (self.standard_deductions + self.unpaid_leave_deduction).quantize(Decimal('0.01'))
+        self.net_pay = max(Decimal('0.00'), self.gross_earnings - self.total_deductions).quantize(Decimal('0.01'))

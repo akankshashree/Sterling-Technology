@@ -1,0 +1,14 @@
+from django import forms
+from attendance.models import AttendanceCorrectionRequest
+
+
+class AttendanceCorrectionForm(forms.ModelForm):
+    class Meta:
+        model = AttendanceCorrectionRequest
+        fields = ['date', 'requested_check_in', 'requested_check_out', 'reason']
+        widgets = {
+            'date': forms.DateInput(attrs={'type': 'date'}),
+            'requested_check_in': forms.TimeInput(attrs={'type': 'time'}),
+            'requested_check_out': forms.TimeInput(attrs={'type': 'time'}),
+            'reason': forms.Textarea(attrs={'rows': 2, 'placeholder': 'Explain the missed or incorrect entry'}),
+        }
