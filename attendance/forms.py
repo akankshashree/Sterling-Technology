@@ -12,3 +12,11 @@ class AttendanceCorrectionForm(forms.ModelForm):
             'requested_check_out': forms.TimeInput(attrs={'type': 'time'}),
             'reason': forms.Textarea(attrs={'rows': 2, 'placeholder': 'Explain the missed or incorrect entry'}),
         }
+
+    def clean(self):
+        cleaned = super().clean()
+        ci = cleaned.get('requested_check_in')
+        co = cleaned.get('requested_check_out')
+        if ci and co and co <= ci:
+            raise forms.ValidationError('Requested check-out time must be after check-in time.')
+        return cleaned

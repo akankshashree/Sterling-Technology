@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h5><i class="bi bi-pencil-square me-2"></i>Edit Draft Payslip — {{ payslip.employee.full_name }}</h5>
+                <a href="{% url 'finance:salary_run_detail' payslip.salary_run_id %}" class="btn btn-sm btn-outline-secondary">Back</a>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" class="sterling-form">
+                    {% csrf_token %}
+                    {{ form.as_p }}
+                    <button type="submit" class="btn btn-navy">Recalculate &amp; Save</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

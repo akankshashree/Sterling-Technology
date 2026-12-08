@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h5><i class="bi bi-person-plus me-2"></i>Create User Account</h5>
+                <a href="{% url 'accounts:account_list' %}" class="btn btn-sm btn-outline-secondary">Back</a>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" class="sterling-form">
+                    {% csrf_token %}
+                    {{ form.as_p }}
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="submit" class="btn btn-navy">Create Account</button>
+                        <a href="{% url 'accounts:account_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

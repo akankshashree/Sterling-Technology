@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="card-sterling">
+    <div class="card-header-sterling flex-wrap">
+        <h5><i class="bi bi-check2-circle me-2"></i>Leave Approval Queue</h5>
+        <div class="btn-group btn-group-sm">
+            <a href="?status=PENDING" class="btn {% if status_filter == 'PENDING' %}btn-navy{% else %}btn-outline-navy{% endif %}">Pending</a>
+            <a href="?status=APPROVED" class="btn {% if status_filter == 'APPROVED' %}btn-navy{% else %}btn-outline-navy{% endif %}">Approved</a>
+            <a href="?status=REJECTED" class="btn {% if status_filter == 'REJECTED' %}btn-navy{% else %}btn-outline-navy{% endif %}">Rejected</a>
+            <a href="?status=ALL" class="btn {% if status_filter == 'ALL' %}btn-navy{% else %}btn-outline-navy{% endif %}">All</a>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sterling">
+            <thead>
+                <tr>
+                    <th>Employee</th>
+                    <th>Type</th>
+                    <th>Dates &amp; Days</th>
+                    <th>Reason</th>
+                    <th>Status</th>
+                    <th class="text-end">Decision</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in items %}
+                {% with lr=item.req %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ lr.employee.full_name }}</div>
+                        <div class="small text-muted">{{ lr.employee.role_label }}</div>
+                        {% if item.trainer_warning %}
+                        <div class="alert alert-warning py-1 px-2 mt-1 mb-0 small">
+                            <i class="bi bi-exclamation-triangle me-1"></i>{{ item.trainer_warning }}
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td>{{ lr.leave_type.name }}</td>
+                    <td class="tabular-nums small">
+                        {{ lr.from_date|ddmmyyyy }} &rarr; {{ lr.to_date|ddmmyyyy }}
+                        <div class="fw-bold">{{ lr.total_days }} day(s)</div>
+                    </td>
+                    <td class="small" style="max-width: 240px;">
+                        {{ lr.reason }}
+                        {% if lr.attachment %}
+                        <div><a href="{% url 'leave:attachment_download' lr.pk %}" class="small text-decoration-none"><i class="bi bi-paperclip"></i> Attachment</a></div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge {% if lr.status == 'APPROVED' %}badge-soft-success{% elif lr.status == 'REJECTED' %}badge-soft-danger{% elif lr.status == 'CANCELLED' %}badge-soft-muted{% else %}badge-soft-warning{% endif %}">
+                            {{ lr.get_status_display }}
+                        </span>
+                    </td>
+                    <td class="text-end">
+                        {% if lr.status == 'PENDING' %}
+                        <form method="post" action="{% url 'leave:decision' lr.pk %}" class="d-inline-flex gap-1 align-items-center">
+                            {% csrf_token %}
+                            <input type="text" name="comment" class="form-control form-control-sm" style="width: 140px;" placeholder="Comment...">
+                            <button type="submit" name="decision" value="approve" class="btn btn-sm btn-success">Approve</button>
+                            <button type="submit" name="decision" value="reject" class="btn btn-sm btn-outline-danger">Reject</button>
+                        </form>
+                        {% else %}
+                        <span class="small text-muted">{{ lr.reviewed_by.full_name|default:"—" }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endwith %}
+                {% empty %}
+                <tr>
+                    <td colspan="6">
+                        <div class="empty-state">
+                            <i class="bi bi-check2-circle"></i>
+                            <h6>No leave requests in this view</h6>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

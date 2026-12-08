@@ -1,0 +1,91 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In | {{ ACADEMY_NAME|default:"Sterling AI Academy" }}</title>
+    <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{% static 'css/sterling.css' %}" rel="stylesheet">
+</head>
+<body>
+<div class="auth-wrapper">
+    <div class="auth-card">
+        <div class="p-4 p-sm-5">
+            <div class="text-center mb-3">
+                <img src="{% static 'img/logo.png' %}" alt="Sterling AI Academy" style="height: 50px; width: auto;" class="mb-2">
+                <h1 class="h4 fw-bold mb-1" style="color: var(--navy);">
+                    {% if portal_role == 'director' %}Director Portal Sign In
+                    {% elif portal_role == 'employee' %}Employee / Trainer Sign In
+                    {% else %}Sterling AI Academy{% endif %}
+                </h1>
+                <p class="text-muted small mb-0">Sterling AI Technologies — Staff &amp; Operations Portal</p>
+            </div>
+
+            <!-- Role Switcher Pills -->
+            <div class="btn-group w-100 mb-3" role="group" aria-label="Portal role">
+                <a href="{% url 'accounts:login' %}?role=director" class="btn btn-sm {% if portal_role == 'director' %}btn-gold{% else %}btn-outline-secondary{% endif %}">
+                    <i class="bi bi-shield-check me-1"></i> Director
+                </a>
+                <a href="{% url 'accounts:login' %}?role=employee" class="btn btn-sm {% if portal_role == 'employee' %}btn-navy{% else %}btn-outline-secondary{% endif %}">
+                    <i class="bi bi-person-workspace me-1"></i> Employee / Trainer
+                </a>
+            </div>
+
+            {% if no_users_exist %}
+            <div class="alert alert-warning py-2 small">
+                No accounts exist yet. <a href="{% url 'accounts:initial_setup' %}" class="fw-bold">Run First-Time Director Setup &rarr;</a>
+            </div>
+            {% endif %}
+
+            {% if messages %}
+                {% for message in messages %}
+                <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} py-2 small">
+                    {{ message }}
+                </div>
+                {% endfor %}
+            {% endif %}
+
+            {% if form.non_field_errors %}
+            <div class="alert alert-danger py-2 small">
+                {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+            </div>
+            {% endif %}
+
+            <form method="post" class="sterling-form" novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.GET.next|default:'' }}">
+                <div class="mb-3">
+                    <label for="{{ form.identifier.id_for_label }}">{{ form.identifier.label }}</label>
+                    {{ form.identifier }}
+                    {{ form.identifier.errors }}
+                </div>
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <label for="{{ form.password.id_for_label }}" class="mb-0">{{ form.password.label }}</label>
+                        <a href="{% url 'accounts:password_reset' %}" class="small text-decoration-none" style="color: var(--navy);">Forgot password?</a>
+                    </div>
+                    {{ form.password }}
+                    {{ form.password.errors }}
+                </div>
+                <button type="submit" class="btn {% if portal_role == 'director' %}btn-gold{% else %}btn-navy{% endif %} w-100 py-2 mt-2">
+                    <i class="bi bi-box-arrow-in-right me-1"></i> Sign In
+                </button>
+            </form>
+
+            <div class="d-flex justify-content-between align-items-center mt-3 small">
+                <a href="{% url 'core:dashboard' %}" class="text-decoration-none text-muted">&larr; Back to Home</a>
+                <a href="{% url 'accounts:register' %}{% if portal_role %}?role={{ portal_role }}{% endif %}" class="text-decoration-none fw-semibold" style="color: var(--navy);">Create Account</a>
+            </div>
+        </div>
+        <div class="px-4 py-3 bg-light border-top text-center small text-muted">
+            Sign in with your email or phone, or create a new Director / Employee account.
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{% static 'js/sterling.js' %}"></script>
+</body>
+</html>

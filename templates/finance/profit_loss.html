@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="card-sterling mb-4">
+    <div class="card-header-sterling flex-wrap">
+        <div>
+            <h5 class="mb-0"><i class="bi bi-pie-chart me-2"></i>Profit &amp; Loss — {{ period_label }}</h5>
+        </div>
+        <form method="get" class="d-flex gap-2 flex-wrap align-items-center" data-no-loader>
+            <select name="month" class="form-select form-select-sm" style="width: 150px;">
+                <option value="ALL" {% if month == 'ALL' %}selected{% endif %}>Full Year</option>
+                {% for m_num, m_name in months %}
+                <option value="{{ m_num }}" {% if month == m_num %}selected{% endif %}>{{ m_name }}</option>
+                {% endfor %}
+            </select>
+            <input type="number" name="year" value="{{ year }}" class="form-control form-control-sm" style="width: 95px;">
+            <button type="submit" class="btn btn-sm btn-navy">View</button>
+            <button type="submit" name="export" value="excel" class="btn btn-sm btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i> Excel</button>
+            <button type="submit" name="export" value="pdf" class="btn btn-sm btn-outline-danger"><i class="bi bi-file-earmark-pdf me-1"></i> PDF</button>
+        </form>
+    </div>
+    <div class="card-body-sterling">
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6 col-lg-3">
+                <div class="kpi-card">
+                    <div>
+                        <div class="kpi-label">Received Income</div>
+                        <div class="kpi-value tabular-nums text-success">{{ pnl.received_income|inr }}</div>
+                    </div>
+                    <div class="kpi-icon kpi-icon-green"><i class="bi bi-arrow-down-left-circle"></i></div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="kpi-card">
+                    <div>
+                        <div class="kpi-label">Pending Receivables</div>
+                        <div class="kpi-value tabular-nums">{{ pnl.pending_income|inr }}</div>
+                    </div>
+                    <div class="kpi-icon kpi-icon-amber"><i class="bi bi-hourglass-split"></i></div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="kpi-card">
+                    <div>
+                        <div class="kpi-label">Total Expenses</div>
+                        <div class="kpi-value tabular-nums text-danger">{{ pnl.total_expenses|inr }}</div>
+                    </div>
+                    <div class="kpi-icon kpi-icon-red"><i class="bi bi-arrow-up-right-circle"></i></div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="kpi-card">
+                    <div>
+                        <div class="kpi-label">Net Cash Profit</div>
+                        <div class="kpi-value tabular-nums {% if pnl.net_profit < 0 %}text-danger{% endif %}">{{ pnl.net_profit|inr }}</div>
+                    </div>
+                    <div class="kpi-icon kpi-icon-gold"><i class="bi bi-currency-rupee"></i></div>
+                </div>
+            </div>
+        </div>
+
+        <h6 class="fw-bold mb-2" style="color: var(--navy);">Expenses by Category</h6>
+        <div class="table-responsive">
+            <table class="table table-sterling table-sm">
+                <thead><tr><th>Category</th><th class="text-end">Amount</th></tr></thead>
+                <tbody>
+                    {% for c in pnl.expense_by_category %}
+                    <tr>
+                        <td class="fw-semibold">{{ c.label }}</td>
+                        <td class="text-end tabular-nums">{{ c.total|inr }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="2" class="text-center text-muted py-3">No expenses recorded in this period.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

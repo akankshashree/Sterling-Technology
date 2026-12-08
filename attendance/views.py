@@ -20,9 +20,10 @@ from core.excel_utils import build_excel_buffer
 def my_attendance_view(request):
     today = timezone.localdate()
     today_record = AttendanceRecord.objects.filter(employee=request.user, date=today).first()
-    correction_form = AttendanceCorrectionForm(request.POST or None)
+    is_corr_post = request.method == 'POST' and request.POST.get('action') == 'request_correction'
+    correction_form = AttendanceCorrectionForm(request.POST if is_corr_post else None)
 
-    if request.method == 'POST' and request.POST.get('action') == 'request_correction':
+    if is_corr_post:
         if correction_form.is_valid():
             corr = correction_form.save(commit=False)
             corr.employee = request.user

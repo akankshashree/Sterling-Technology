@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card-sterling">
+            <div class="card-header-sterling"><h6><i class="bi bi-journal-plus me-2"></i>Add Course</h6></div>
+            <div class="card-body-sterling">
+                <form method="post" class="sterling-form">
+                    {% csrf_token %}
+                    {{ form.as_p }}
+                    <button type="submit" class="btn btn-navy">Save Course</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card-sterling">
+            <div class="card-header-sterling"><h5><i class="bi bi-journal-code me-2"></i>Courses &amp; Programs</h5></div>
+            <div class="table-responsive">
+                <table class="table table-sterling">
+                    <thead><tr><th>Code</th><th>Name</th><th class="text-end">Hours</th><th class="text-end">Fee</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+                    <tbody>
+                        {% for c in courses %}
+                        <tr>
+                            <td><code>{{ c.code }}</code></td>
+                            <td class="fw-semibold">{{ c.name }}</td>
+                            <td class="text-end tabular-nums">{{ c.duration_hours }}</td>
+                            <td class="text-end tabular-nums">{{ c.fee_amount|inr }}</td>
+                            <td>{% if c.is_active %}<span class="badge badge-soft-success">Active</span>{% else %}<span class="badge badge-soft-muted">Inactive</span>{% endif %}</td>
+                            <td class="text-end"><a href="{% url 'training:course_edit' c.pk %}" class="btn btn-sm btn-outline-navy">Edit</a></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">No courses added yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

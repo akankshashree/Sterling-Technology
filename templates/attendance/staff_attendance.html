@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="card-sterling">
+    <div class="card-header-sterling flex-wrap">
+        <h5><i class="bi bi-calendar-check me-2"></i>Staff Attendance</h5>
+        <form method="get" class="d-flex gap-2 flex-wrap align-items-center" data-no-loader>
+            <div class="btn-group btn-group-sm">
+                <a href="?mode=daily&date={{ selected_date }}" class="btn {% if view_mode != 'monthly' %}btn-navy{% else %}btn-outline-navy{% endif %}">Daily</a>
+                <a href="?mode=monthly&month={{ month_str }}" class="btn {% if view_mode == 'monthly' %}btn-navy{% else %}btn-outline-navy{% endif %}">Monthly</a>
+            </div>
+            <input type="hidden" name="mode" value="{{ view_mode }}">
+            {% if view_mode == 'monthly' %}
+                <input type="month" name="month" value="{{ month_str }}" class="form-control form-control-sm" style="width: 165px;">
+                <button type="submit" class="btn btn-sm btn-outline-navy">Go</button>
+                <button type="submit" name="export" value="excel" class="btn btn-sm btn-outline-success">
+                    <i class="bi bi-file-earmark-excel me-1"></i> Excel
+                </button>
+            {% else %}
+                <input type="date" name="date" value="{{ selected_date }}" class="form-control form-control-sm" style="width: 160px;">
+                <button type="submit" class="btn btn-sm btn-outline-navy">Go</button>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        {% if view_mode == 'monthly' %}
+        <table class="table table-sterling">
+            <thead>
+                <tr><th>Employee</th><th>Role</th><th class="text-end">Present Days</th><th class="text-end">Half Days</th><th class="text-end">Total Hours</th></tr>
+            </thead>
+            <tbody>
+                {% for row in monthly_rows %}
+                <tr>
+                    <td class="fw-semibold">{{ row.employee.full_name }}</td>
+                    <td><span class="badge badge-soft-navy">{{ row.employee.role_label }}</span></td>
+                    <td class="text-end tabular-nums">{{ row.present_days }}</td>
+                    <td class="text-end tabular-nums">{{ row.half_days }}</td>
+                    <td class="text-end tabular-nums fw-bold">{{ row.total_hours }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <table class="table table-sterling">
+            <thead>
+                <tr><th>Employee</th><th>Role</th><th>Status</th><th>Check In</th><th>Check Out</th><th>Hours</th><th>Location</th></tr>
+            </thead>
+            <tbody>
+                {% for row in daily_rows %}
+                <tr>
+                    <td class="fw-semibold">{{ row.employee.full_name }}</td>
+                    <td><span class="badge badge-soft-navy">{{ row.employee.role_label }}</span></td>
+                    <td>
+                        {% if row.record %}
+                        <span class="badge badge-soft-success">{{ row.record.get_status_display }}</span>
+                        {% else %}
+                        <span class="badge badge-soft-muted">No Entry</span>
+                        {% endif %}
+                    </td>
+                    <td class="tabular-nums">{{ row.record.check_in|time:"H:i"|default:"—" }}</td>
+                    <td class="tabular-nums">{{ row.record.check_out|time:"H:i"|default:"—" }}</td>
+                    <td class="tabular-nums">{{ row.record.duration_hours|default:"—" }}</td>
+                    <td class="small text-muted">{{ row.record.check_in_location|default:"—" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

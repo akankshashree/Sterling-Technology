@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card-sterling">
+            <div class="card-header-sterling"><h6><i class="bi bi-plus-circle me-2"></i>Record Expense</h6></div>
+            <div class="card-body-sterling">
+                <form method="post" enctype="multipart/form-data" class="sterling-form">
+                    {% csrf_token %}
+                    {{ form.as_p }}
+                    <button type="submit" class="btn btn-navy w-100">Save Expense</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="card-sterling">
+            <div class="card-header-sterling flex-wrap">
+                <h5><i class="bi bi-credit-card me-2"></i>Academy Expenses</h5>
+                <form method="get" class="d-flex gap-2" data-no-loader>
+                    <select name="category" class="form-select form-select-sm" style="width: 170px;" onchange="this.form.submit()">
+                        <option value="">All Categories</option>
+                        {% for val, lbl in categories %}
+                        <option value="{{ val }}" {% if cat_filter == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </form>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sterling">
+                    <thead><tr><th>Date</th><th>Category</th><th>Paid By</th><th>Description</th><th class="text-end">Amount</th><th class="text-end">Bill</th></tr></thead>
+                    <tbody>
+                        {% for exp in expenses %}
+                        <tr>
+                            <td class="tabular-nums">{{ exp.expense_date|ddmmyyyy }}</td>
+                            <td><span class="badge badge-soft-navy">{{ exp.get_category_display }}</span></td>
+                            <td>{{ exp.paid_by }}</td>
+                            <td class="small">{{ exp.description|default:"—" }}</td>
+                            <td class="text-end tabular-nums fw-bold">{{ exp.amount|inr }}</td>
+                            <td class="text-end">
+                                {% if exp.bill %}
+                                <a href="{% url 'finance:expense_bill_download' exp.pk %}" class="btn btn-sm btn-outline-navy"><i class="bi bi-download"></i></a>
+                                {% else %}
+                                <span class="text-muted small">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6"><div class="empty-state py-4"><i class="bi bi-credit-card"></i><h6>No expenses recorded</h6></div></td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

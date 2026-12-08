@@ -15,6 +15,8 @@ class LeaveApplyForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['leave_type'].queryset = LeaveType.objects.filter(is_active=True)
+        self.fields['attachment'].required = False
+        self.fields['attachment'].label = 'Attachment (Optional)'
 
 
 class LeaveTypeForm(forms.ModelForm):

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-12">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h5><i class="bi bi-easel me-2"></i>Upcoming Assigned Sessions</h5>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'training:session_create' %}" class="btn btn-sm btn-navy"><i class="bi bi-plus-lg me-1"></i> Schedule Session</a>
+                    <a href="{% url 'training:timetable' %}" class="btn btn-sm btn-outline-navy">Timetable View</a>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sterling">
+                    <thead><tr><th>Date</th><th>Time</th><th>Course</th><th>School / Venue</th><th>Batch</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+                    <tbody>
+                        {% for s in upcoming %}
+                        <tr>
+                            <td class="tabular-nums fw-semibold">{{ s.date|ddmmyyyy }}</td>
+                            <td class="tabular-nums">{{ s.start_time|time:"H:i" }}–{{ s.end_time|time:"H:i" }}</td>
+                            <td>{{ s.course.name }}</td>
+                            <td>{{ s.school.name|default:s.place }}</td>
+                            <td>{{ s.class_batch|default:"—" }}</td>
+                            <td><span class="badge badge-soft-info">{{ s.get_status_display }}</span></td>
+                            <td class="text-end"><a href="{% url 'training:session_detail' s.pk %}" class="btn btn-sm btn-navy">Open / Log</a></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7" class="text-center text-muted py-4">No upcoming sessions assigned.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12">
+        <div class="card-sterling">
+            <div class="card-header-sterling"><h6><i class="bi bi-clock-history me-2"></i>Recent Past Sessions</h6></div>
+            <div class="table-responsive">
+                <table class="table table-sterling">
+                    <thead><tr><th>Date</th><th>Course</th><th>School / Venue</th><th>Status</th><th>Log</th><th class="text-end">Action</th></tr></thead>
+                    <tbody>
+                        {% for s in past %}
+                        <tr>
+                            <td class="tabular-nums">{{ s.date|ddmmyyyy }}</td>
+                            <td>{{ s.course.name }}</td>
+                            <td>{{ s.school.name|default:s.place }}</td>
+                            <td><span class="badge badge-soft-muted">{{ s.get_status_display }}</span></td>
+                            <td>{% if s.log %}<span class="badge badge-soft-success">Logged</span>{% else %}<span class="badge badge-soft-warning">Pending Log</span>{% endif %}</td>
+                            <td class="text-end"><a href="{% url 'training:session_detail' s.pk %}" class="btn btn-sm btn-outline-navy">View</a></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">No past sessions.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

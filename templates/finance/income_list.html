@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card-sterling">
+            <div class="card-header-sterling"><h6><i class="bi bi-plus-circle me-2"></i>Record School Income</h6></div>
+            <div class="card-body-sterling">
+                <form method="post" class="sterling-form">
+                    {% csrf_token %}
+                    {{ form.as_p }}
+                    <button type="submit" class="btn btn-navy w-100">Save Income Entry</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="card-sterling">
+            <div class="card-header-sterling flex-wrap">
+                <h5><i class="bi bi-wallet2 me-2"></i>School Income Entries</h5>
+                <div class="btn-group btn-group-sm">
+                    <a href="{% url 'finance:income_list' %}" class="btn {% if not status_filter %}btn-navy{% else %}btn-outline-navy{% endif %}">All</a>
+                    <a href="?status=PENDING" class="btn {% if status_filter == 'PENDING' %}btn-navy{% else %}btn-outline-navy{% endif %}">Pending</a>
+                    <a href="?status=RECEIVED" class="btn {% if status_filter == 'RECEIVED' %}btn-navy{% else %}btn-outline-navy{% endif %}">Received</a>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sterling">
+                    <thead><tr><th>Date</th><th>School</th><th>Course</th><th class="text-end">Amount</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+                    <tbody>
+                        {% for e in entries %}
+                        <tr>
+                            <td class="tabular-nums">{{ e.entry_date|ddmmyyyy }}</td>
+                            <td class="fw-semibold">{{ e.school.name }}</td>
+                            <td>{{ e.course.code }}</td>
+                            <td class="text-end tabular-nums fw-bold">{{ e.amount|inr }}</td>
+                            <td>
+                                {% if e.payment_status == 'RECEIVED' %}
+                                <span class="badge badge-soft-success">Received</span>
+                                <div class="small text-muted">{{ e.received_date|ddmmyyyy }}</div>
+                                {% else %}
+                                <span class="badge badge-soft-warning">Pending</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                {% if e.payment_status == 'PENDING' %}
+                                <form method="post" action="{% url 'finance:income_mark_received' e.pk %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-success">Mark Received</button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6"><div class="empty-state py-4"><i class="bi bi-wallet2"></i><h6>No income entries recorded</h6></div></td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

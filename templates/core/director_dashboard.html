@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h2 class="h4 fw-bold mb-0" style="color: var(--navy);">Welcome back, {{ request.user.full_name }}</h2>
+        <div class="text-muted small">Academy overview for {{ today|ddmmyyyy }}</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'training:session_create' %}" class="btn btn-sm btn-navy"><i class="bi bi-plus-lg me-1"></i> Schedule Session</a>
+        <a href="{% url 'accounts:account_create' %}" class="btn btn-sm btn-gold"><i class="bi bi-person-plus me-1"></i> Add Staff</a>
+        <a href="{% url 'finance:profit_loss' %}" class="btn btn-sm btn-outline-navy"><i class="bi bi-pie-chart me-1"></i> P&amp;L Report</a>
+    </div>
+</div>
+
+<!-- Top KPI Row -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="kpi-card">
+            <div>
+                <div class="kpi-label">Present Today</div>
+                <div class="kpi-value tabular-nums">{{ present_today }}</div>
+                <div class="kpi-sub">On leave: {{ on_leave_today }} &bull; Training: {{ out_on_training_today }}</div>
+            </div>
+            <div class="kpi-icon kpi-icon-teal"><i class="bi bi-person-check"></i></div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="kpi-card">
+            <div>
+                <div class="kpi-label">Pending Approvals</div>
+                <div class="kpi-value tabular-nums">{{ total_pending }}</div>
+                <div class="kpi-sub">Leave: {{ pending_leaves }} &bull; Claims: {{ pending_claims }} &bull; Other: {{ pending_corrections|add:pending_profile_changes }}</div>
+            </div>
+            <div class="kpi-icon kpi-icon-amber"><i class="bi bi-hourglass-split"></i></div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="kpi-card">
+            <div>
+                <div class="kpi-label">Sessions This Week</div>
+                <div class="kpi-value tabular-nums">{{ sessions_week_count }}</div>
+                <div class="kpi-sub">{{ sessions_today|length }} scheduled today</div>
+            </div>
+            <div class="kpi-icon kpi-icon-navy"><i class="bi bi-easel"></i></div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="kpi-card">
+            <div>
+                <div class="kpi-label">Monthly Net Profit</div>
+                <div class="kpi-value tabular-nums {% if pnl.net_profit < 0 %}text-danger{% endif %}">{{ pnl.net_profit|inr }}</div>
+                <div class="kpi-sub">Income: {{ pnl.received_income|inr }} &bull; Exp: {{ pnl.total_expenses|inr }}</div>
+            </div>
+            <div class="kpi-icon kpi-icon-gold"><i class="bi bi-currency-rupee"></i></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Today's Training Sessions -->
+    <div class="col-lg-7">
+        <div class="card-sterling h-100">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-calendar-event me-2"></i>Today's Training Sessions</h6>
+                <a href="{% url 'training:timetable' %}" class="btn btn-sm btn-outline-navy">Full Timetable</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sterling">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Course</th>
+                            <th>School / Venue</th>
+                            <th>Trainers</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in sessions_today %}
+                        <tr>
+                            <td class="tabular-nums text-nowrap">{{ s.start_time|time:"H:i" }}–{{ s.end_time|time:"H:i" }}</td>
+                            <td><a href="{% url 'training:session_detail' s.pk %}" class="fw-semibold text-decoration-none">{{ s.course.name }}</a></td>
+                            <td>{{ s.school.name|default:s.place }}</td>
+                            <td>
+                                {% for a in s.assignments.all %}
+                                    <span class="badge badge-soft-navy">{{ a.trainer.full_name }}</span>
+                                {% empty %}
+                                    <span class="text-muted small">Unassigned</span>
+                                {% endfor %}
+                            </td>
+                            <td><span class="badge badge-soft-info">{{ s.get_status_display }}</span></td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5">
+                                <div class="empty-state py-4">
+                                    <i class="bi bi-calendar-x"></i>
+                                    <h6>No sessions scheduled today</h6>
+                                    <a href="{% url 'training:session_create' %}" class="btn btn-sm btn-navy mt-2">Schedule a Session</a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Approval Queues & Finance Chart -->
+    <div class="col-lg-5 d-flex flex-column gap-4">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-inboxes me-2"></i>Approval Queues</h6>
+            </div>
+            <div class="list-group list-group-flush">
+                <a href="{% url 'leave:approval_queue' %}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2.5">
+                    <span><i class="bi bi-calendar2-minus me-2 text-muted"></i>Leave Requests</span>
+                    <span class="badge {% if pending_leaves %}bg-warning text-dark{% else %}badge-soft-muted{% endif %} rounded-pill">{{ pending_leaves }}</span>
+                </a>
+                <a href="{% url 'claims:approval_queue' %}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2.5">
+                    <span><i class="bi bi-receipt me-2 text-muted"></i>Expense Claims</span>
+                    <span class="badge {% if pending_claims %}bg-warning text-dark{% else %}badge-soft-muted{% endif %} rounded-pill">{{ pending_claims }}</span>
+                </a>
+                <a href="{% url 'attendance:correction_queue' %}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2.5">
+                    <span><i class="bi bi-clock-history me-2 text-muted"></i>Attendance Corrections</span>
+                    <span class="badge {% if pending_corrections %}bg-warning text-dark{% else %}badge-soft-muted{% endif %} rounded-pill">{{ pending_corrections }}</span>
+                </a>
+                <a href="{% url 'employees:profile_change_queue' %}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2.5">
+                    <span><i class="bi bi-person-check me-2 text-muted"></i>Profile Change Requests</span>
+                    <span class="badge {% if pending_profile_changes %}bg-warning text-dark{% else %}badge-soft-muted{% endif %} rounded-pill">{{ pending_profile_changes }}</span>
+                </a>
+            </div>
+        </div>
+
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-bar-chart me-2"></i>This Month's Cash Snapshot</h6>
+                <a href="{% url 'finance:profit_loss' %}" class="small text-decoration-none">Details</a>
+            </div>
+            <div class="card-body-sterling">
+                <canvas id="directorFinanceChart" height="140"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const ctx = document.getElementById('directorFinanceChart');
+    if (!ctx || typeof Chart === 'undefined') return;
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: ['Received Income', 'Pending Income', 'Total Expenses'],
+            datasets: [{
+                data: [
+                    {{ pnl.received_income|default:0 }},
+                    {{ pnl.pending_income|default:0 }},
+                    {{ pnl.total_expenses|default:0 }}
+                ],
+                backgroundColor: ['#0B1F4B', '#C9A227', '#DC2626'],
+                borderRadius: 6,
+            }]
+        },
+        options: {
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+});
+</script>
+{% endblock %}

@@ -3,7 +3,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -221,26 +221,30 @@ def profile_change_decision_view(request, pk):
         messages.error(request, 'Invalid decision.')
         return redirect('employees:profile_change_queue')
 
-    with transaction.atomic():
-        if decision == 'approve':
-            field = req.field_name
-            if field in ('full_name', 'phone'):
-                user = req.employee.user
-                val = req.new_value.strip() or None if field == 'phone' else req.new_value.strip()
-                setattr(user, field, val)
-                user.save(update_fields=[field])
+    try:
+        with transaction.atomic():
+            if decision == 'approve':
+                field = req.field_name
+                if field in ('full_name', 'phone'):
+                    user = req.employee.user
+                    val = req.new_value.strip() or None if field == 'phone' else req.new_value.strip()
+                    setattr(user, field, val)
+                    user.save(update_fields=[field])
+                else:
+                    profile = req.employee
+                    setattr(profile, field, req.new_value.strip())
+                    profile.save(update_fields=[field])
+                req.status = ProfileChangeRequest.Status.APPROVED
             else:
-                profile = req.employee
-                setattr(profile, field, req.new_value.strip())
-                profile.save(update_fields=[field])
-            req.status = ProfileChangeRequest.Status.APPROVED
-        else:
-            req.status = ProfileChangeRequest.Status.REJECTED
+                req.status = ProfileChangeRequest.Status.REJECTED
 
-        req.reviewed_by = request.user
-        req.review_comment = comment
-        req.reviewed_at = timezone.now()
-        req.save()
+            req.reviewed_by = request.user
+            req.review_comment = comment
+            req.reviewed_at = timezone.now()
+            req.save()
+    except IntegrityError:
+        messages.error(request, f'Cannot approve: the value "{req.new_value}" conflicts with an existing record.')
+        return redirect('employees:profile_change_queue')
 
     log_audit(
         request.user,

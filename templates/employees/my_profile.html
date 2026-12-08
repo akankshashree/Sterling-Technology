@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="row g-4">
+    <!-- Left Column: Profile Summary & Permitted Update -->
+    <div class="col-lg-6">
+        <div class="card-sterling mb-4">
+            <div class="card-header-sterling">
+                <h5><i class="bi bi-person-badge me-2"></i>Employment &amp; Bank Details</h5>
+                <span class="badge badge-soft-navy">{{ request.user.role_label }}</span>
+            </div>
+            <div class="card-body-sterling">
+                <div class="row g-2 small">
+                    <div class="col-sm-6"><span class="text-muted">Full Name:</span><br><strong>{{ request.user.full_name }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Employee Code:</span><br><strong>{{ profile.employee_code|default:"—" }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Email:</span><br><strong>{{ request.user.email }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Primary Phone:</span><br><strong>{{ request.user.phone|default:"—" }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Designation:</span><br><strong>{{ profile.designation|default:"—" }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Date of Joining:</span><br><strong>{{ profile.date_of_joining|ddmmyyyy }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Bank Name:</span><br><strong>{{ profile.bank_name|default:"—" }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Account No:</span><br><strong>{{ profile.bank_account_number|default:"—" }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">IFSC:</span><br><strong>{{ profile.ifsc_code|default:"—" }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">PAN:</span><br><strong>{{ profile.pan_number|default:"—" }}</strong></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-pencil me-2"></i>Update Contact &amp; Emergency Details</h6>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" class="sterling-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_permitted">
+                    {{ permitted_form.as_p }}
+                    <button type="submit" class="btn btn-navy">Save Contact Details</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Documents & Restricted Change Request -->
+    <div class="col-lg-6 d-flex flex-column gap-4">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-file-earmark-arrow-up me-2"></i>My Documents</h6>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" enctype="multipart/form-data" class="sterling-form mb-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="upload_doc">
+                    {{ doc_form.as_p }}
+                    <button type="submit" class="btn btn-sm btn-navy">Upload Document</button>
+                </form>
+                <div class="table-responsive">
+                    <table class="table table-sterling table-sm">
+                        <thead>
+                            <tr><th>Title</th><th>Type</th><th>Uploaded</th><th class="text-end">File</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for doc in documents %}
+                            <tr>
+                                <td class="fw-semibold">{{ doc.title }}</td>
+                                <td><span class="badge badge-soft-muted">{{ doc.get_doc_type_display }}</span></td>
+                                <td class="tabular-nums small">{{ doc.uploaded_at|date:"d-m-Y" }}</td>
+                                <td class="text-end">
+                                    <a href="{% url 'employees:document_download' doc.pk %}" class="btn btn-sm btn-outline-navy">
+                                        <i class="bi bi-download"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="text-center text-muted small py-3">No documents uploaded yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-shield-check me-2"></i>Request Restricted Profile Change</h6>
+            </div>
+            <div class="card-body-sterling">
+                <p class="small text-muted">Changes to Name, Primary Phone, Designation, Bank, or PAN require Director approval.</p>
+                <form method="post" class="sterling-form mb-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="request_change">
+                    {{ change_form.as_p }}
+                    <button type="submit" class="btn btn-sm btn-gold">Submit Change Request</button>
+                </form>
+
+                {% if change_requests %}
+                <h6 class="small fw-bold text-muted mt-3 mb-2">Recent Requests</h6>
+                <ul class="list-group list-group-flush border rounded">
+                    {% for cr in change_requests %}
+                    <li class="list-group-item small d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>{{ cr.get_field_name_display }}</strong> &rarr; {{ cr.new_value }}
+                            {% if cr.review_comment %}<div class="text-muted">Note: {{ cr.review_comment }}</div>{% endif %}
+                        </div>
+                        <span class="badge {% if cr.status == 'APPROVED' %}badge-soft-success{% elif cr.status == 'REJECTED' %}badge-soft-danger{% else %}badge-soft-warning{% endif %}">
+                            {{ cr.get_status_display }}
+                        </span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="card-sterling">
+    <div class="card-header-sterling flex-wrap">
+        <h5><i class="bi bi-people me-2"></i>Employee Directory</h5>
+        <div class="d-flex gap-2 flex-wrap">
+            <form method="get" class="d-flex gap-2 flex-wrap" data-no-loader>
+                <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" style="width: 220px;" placeholder="Search name, code, designation...">
+                <select name="type" class="form-select form-select-sm" style="width: 140px;">
+                    <option value="">All Staff</option>
+                    <option value="trainer" {% if filter_type == 'trainer' %}selected{% endif %}>Trainers Only</option>
+                    <option value="active" {% if filter_type == 'active' %}selected{% endif %}>Active</option>
+                    <option value="inactive" {% if filter_type == 'inactive' %}selected{% endif %}>Inactive</option>
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-navy">Filter</button>
+            </form>
+            <a href="{% url 'accounts:account_create' %}" class="btn btn-sm btn-navy">
+                <i class="bi bi-person-plus me-1"></i> Add Employee
+            </a>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sterling">
+            <thead>
+                <tr>
+                    <th>Code</th>
+                    <th>Employee</th>
+                    <th>Designation</th>
+                    <th>Role</th>
+                    <th>Phone</th>
+                    <th>Joining Date</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in page_obj %}
+                <tr>
+                    <td class="tabular-nums">{{ p.employee_code|default:"—" }}</td>
+                    <td>
+                        <div class="fw-semibold">{{ p.user.full_name }}</div>
+                        <div class="small text-muted">{{ p.user.email }}</div>
+                    </td>
+                    <td>{{ p.designation|default:"—" }}</td>
+                    <td>
+                        {% if p.user.is_director %}
+                        <span class="badge badge-soft-gold">Director</span>
+                        {% elif p.user.is_trainer %}
+                        <span class="badge badge-soft-navy">Trainer</span>
+                        {% else %}
+                        <span class="badge badge-soft-muted">Employee</span>
+                        {% endif %}
+                    </td>
+                    <td class="tabular-nums">{{ p.user.phone|default:"—" }}</td>
+                    <td class="tabular-nums">{{ p.date_of_joining|ddmmyyyy }}</td>
+                    <td>
+                        {% if p.user.is_active %}
+                        <span class="badge badge-soft-success">Active</span>
+                        {% else %}
+                        <span class="badge badge-soft-danger">Inactive</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <a href="{% url 'employees:employee_detail' p.pk %}" class="btn btn-sm btn-outline-navy">Manage</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8">
+                        <div class="empty-state">
+                            <i class="bi bi-people"></i>
+                            <h6>No employees found</h6>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="px-3 pb-3">{% include "includes/pagination.html" %}</div>
+</div>
+{% endblock %}

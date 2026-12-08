@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="card-sterling mb-4">
+    <div class="card-header-sterling flex-wrap">
+        <div>
+            <h5 class="mb-0"><i class="bi bi-graph-up me-2"></i>Training Reports</h5>
+            <div class="small text-muted">Total sessions in period: <strong>{{ total_sessions }}</strong></div>
+        </div>
+        <form method="get" class="d-flex gap-2 flex-wrap align-items-center" data-no-loader>
+            <input type="month" name="month" value="{{ month_str }}" class="form-control form-control-sm" style="width: 165px;">
+            <button type="submit" class="btn btn-sm btn-navy">View</button>
+            <button type="submit" name="export" value="excel" class="btn btn-sm btn-outline-success">
+                <i class="bi bi-file-earmark-excel me-1"></i> Excel
+            </button>
+            <button type="submit" name="export" value="pdf" class="btn btn-sm btn-outline-danger">
+                <i class="bi bi-file-earmark-pdf me-1"></i> PDF
+            </button>
+        </form>
+    </div>
+    <div class="card-body-sterling">
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <h6 class="fw-bold mb-2" style="color: var(--navy);">Sessions by Trainer</h6>
+                <div class="table-responsive">
+                    <table class="table table-sterling table-sm">
+                        <thead><tr><th>Trainer</th><th class="text-end">Total</th><th class="text-end">Completed</th><th class="text-end">Cancelled</th></tr></thead>
+                        <tbody>
+                            {% for r in by_trainer %}
+                            <tr>
+                                <td class="fw-semibold">{{ r.trainer__full_name }}</td>
+                                <td class="text-end tabular-nums">{{ r.total }}</td>
+                                <td class="text-end tabular-nums text-success">{{ r.completed }}</td>
+                                <td class="text-end tabular-nums text-danger">{{ r.cancelled }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="text-center text-muted py-3">No data for this month.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <h6 class="fw-bold mb-2" style="color: var(--navy);">Sessions by School</h6>
+                <div class="table-responsive">
+                    <table class="table table-sterling table-sm">
+                        <thead><tr><th>School</th><th class="text-end">Total</th><th class="text-end">Completed</th><th class="text-end">Cancelled</th></tr></thead>
+                        <tbody>
+                            {% for r in by_school %}
+                            <tr>
+                                <td class="fw-semibold">{{ r.school__name|default:"In-house / Online" }}</td>
+                                <td class="text-end tabular-nums">{{ r.total }}</td>
+                                <td class="text-end tabular-nums text-success">{{ r.completed }}</td>
+                                <td class="text-end tabular-nums text-danger">{{ r.cancelled }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="text-center text-muted py-3">No data for this month.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <h6 class="fw-bold mt-4 mb-2" style="color: var(--navy);">Missed, Cancelled &amp; Rescheduled Sessions</h6>
+        <div class="table-responsive">
+            <table class="table table-sterling table-sm">
+                <thead><tr><th>Date</th><th>Course</th><th>School / Place</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for s in missed_cancelled %}
+                    <tr>
+                        <td class="tabular-nums">{{ s.date|ddmmyyyy }}</td>
+                        <td><a href="{% url 'training:session_detail' s.pk %}" class="text-decoration-none">{{ s.course.name }}</a></td>
+                        <td>{{ s.school.name|default:s.place }}</td>
+                        <td><span class="badge badge-soft-danger">{{ s.get_status_display }}</span></td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="text-center text-muted py-3">No cancelled or rescheduled sessions.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

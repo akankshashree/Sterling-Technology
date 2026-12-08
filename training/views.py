@@ -8,6 +8,7 @@ from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, Spacer
 
 from accounts.models import User
@@ -167,7 +168,7 @@ def session_timetable_view(request):
     })
 
 
-@director_required
+@login_required
 def session_create_view(request):
     form = TrainingSessionForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
@@ -188,6 +189,7 @@ def session_create_view(request):
                     end_time=form.cleaned_data['end_time'],
                     course=form.cleaned_data['course'],
                     class_batch=form.cleaned_data['class_batch'],
+                    status=form.cleaned_data.get('status') or TrainingSession.Status.SCHEDULED,
                     recurrence_group=rec_group,
                     created_by=request.user,
                 )
@@ -223,9 +225,12 @@ def session_create_view(request):
     })
 
 
-@director_required
+@login_required
 def session_edit_view(request, pk):
     session = get_object_or_404(TrainingSession, pk=pk)
+    is_assigned = session.assignments.filter(trainer=request.user).exists()
+    if not (request.user.is_director or is_assigned or session.created_by_id == request.user.id):
+        raise PermissionDenied('You do not have permission to edit this training session.')
     form = TrainingSessionForm(request.POST or None, instance=session)
     form.fields.pop('repeat_weeks', None)
 
@@ -276,7 +281,7 @@ def session_detail_view(request, pk):
         pk=pk,
     )
     is_assigned = session.assignments.filter(trainer=request.user).exists()
-    if not (request.user.is_director or is_assigned):
+    if not (request.user.is_director or is_assigned or session.created_by_id == request.user.id):
         raise PermissionDenied('You do not have access to this training session.')
 
     existing_log = getattr(session, 'log', None)
@@ -413,14 +418,14 @@ def training_report_view(request):
                 [r['trainer__full_name'], str(r['total']), str(r['completed']), str(r['cancelled'])]
                 for r in by_trainer
             ]
-            elements.append(styled_data_table(t_rows, col_widths=[88, 30, 30, 30], right_align_cols=[1, 2, 3]))
+            elements.append(styled_data_table(t_rows, col_widths=[88 * mm, 30 * mm, 30 * mm, 30 * mm], right_align_cols=[1, 2, 3]))
             elements.append(Spacer(1, 14))
             elements.append(Paragraph(f'Sessions by School ({month:02d}-{year})', styles['SectionHeading']))
             s_rows = [['School', 'Total', 'Completed', 'Cancelled']] + [
                 [r['school__name'] or 'In-house / Online', str(r['total']), str(r['completed']), str(r['cancelled'])]
                 for r in by_school
             ]
-            elements.append(styled_data_table(s_rows, col_widths=[88, 30, 30, 30], right_align_cols=[1, 2, 3]))
+            elements.append(styled_data_table(s_rows, col_widths=[88 * mm, 30 * mm, 30 * mm, 30 * mm], right_align_cols=[1, 2, 3]))
             return elements
 
         buf = build_pdf_response_buffer('Training Report', f'Period: {month:02d}-{year}', builder)

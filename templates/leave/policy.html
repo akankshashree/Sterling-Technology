@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card-sterling mb-4">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-sliders me-2"></i>Leave Types</h6>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="sync_quotas">
+                    <button type="submit" class="btn btn-sm btn-gold">Sync {{ current_year }} Balances</button>
+                </form>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" class="sterling-form mb-4">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="add_type">
+                    {{ type_form.as_p }}
+                    <button type="submit" class="btn btn-sm btn-navy">Add Leave Type</button>
+                </form>
+                <div class="table-responsive">
+                    <table class="table table-sterling table-sm">
+                        <thead><tr><th>Name</th><th>Code</th><th>Quota</th><th>Paid</th></tr></thead>
+                        <tbody>
+                            {% for lt in leave_types %}
+                            <tr>
+                                <td class="fw-semibold">{{ lt.name }}</td>
+                                <td><code>{{ lt.code }}</code></td>
+                                <td class="tabular-nums">{{ lt.default_annual_quota }}</td>
+                                <td>{% if lt.is_paid %}<span class="badge badge-soft-success">Paid</span>{% else %}<span class="badge badge-soft-amber">Unpaid</span>{% endif %}</td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="text-center text-muted py-3">No leave types configured.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-star me-2"></i>Academy Holidays</h6>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" class="sterling-form mb-4">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="add_holiday">
+                    {{ holiday_form.as_p }}
+                    <button type="submit" class="btn btn-sm btn-navy">Add Holiday</button>
+                </form>
+                <div class="table-responsive">
+                    <table class="table table-sterling table-sm">
+                        <thead><tr><th>Date</th><th>Holiday</th><th>Type</th><th class="text-end">Action</th></tr></thead>
+                        <tbody>
+                            {% for h in holidays %}
+                            <tr>
+                                <td class="tabular-nums">{{ h.date|ddmmyyyy }}</td>
+                                <td class="fw-semibold">{{ h.name }}</td>
+                                <td>{% if h.is_optional %}<span class="badge badge-soft-muted">Optional</span>{% else %}<span class="badge badge-soft-navy">Mandatory</span>{% endif %}</td>
+                                <td class="text-end">
+                                    <form method="post" data-confirm="Remove holiday {{ h.name }}?">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_holiday">
+                                        <input type="hidden" name="holiday_id" value="{{ h.pk }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="text-center text-muted py-3">No holidays configured.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

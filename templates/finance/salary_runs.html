@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card-sterling">
+            <div class="card-header-sterling"><h6><i class="bi bi-play-circle me-2"></i>Generate Monthly Salary Run</h6></div>
+            <div class="card-body-sterling">
+                <p class="small text-muted">Creates or refreshes a Draft salary run using configured Salary Structures, attendance, and unpaid leaves.</p>
+                <form method="post" class="sterling-form">
+                    {% csrf_token %}
+                    <p>
+                        <label for="id_month">Month</label>
+                        <select name="month" id="id_month">
+                            {% for m_num, m_name in months %}
+                            <option value="{{ m_num }}" {% if m_num == default_month %}selected{% endif %}>{{ m_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </p>
+                    <p>
+                        <label for="id_year">Year</label>
+                        <input type="number" name="year" id="id_year" value="{{ default_year }}" min="2020" max="2100">
+                    </p>
+                    <button type="submit" class="btn btn-navy w-100">Generate / Refresh Draft</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card-sterling">
+            <div class="card-header-sterling"><h5><i class="bi bi-currency-rupee me-2"></i>Salary Runs</h5></div>
+            <div class="table-responsive">
+                <table class="table table-sterling">
+                    <thead><tr><th>Period</th><th>Payslips</th><th class="text-end">Total Net Pay</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+                    <tbody>
+                        {% for r in runs %}
+                        <tr>
+                            <td class="fw-semibold tabular-nums">{{ r.month|stringformat:"02d" }}-{{ r.year }}</td>
+                            <td class="tabular-nums">{{ r.payslips.count }}</td>
+                            <td class="text-end tabular-nums fw-bold">{{ r.total_net_pay|inr }}</td>
+                            <td>
+                                <span class="badge {% if r.status == 'PAID' %}badge-soft-success{% elif r.status == 'FINALISED' %}badge-soft-navy{% else %}badge-soft-warning{% endif %}">
+                                    {{ r.get_status_display }}
+                                </span>
+                            </td>
+                            <td class="text-end"><a href="{% url 'finance:salary_run_detail' r.pk %}" class="btn btn-sm btn-outline-navy">Open</a></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5"><div class="empty-state py-4"><i class="bi bi-currency-rupee"></i><h6>No salary runs generated yet</h6></div></td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

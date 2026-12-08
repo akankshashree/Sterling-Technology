@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card-sterling mb-4">
+            <div class="card-header-sterling">
+                <h5><i class="bi bi-easel me-2"></i>Session Details</h5>
+                <a href="{% url 'training:session_edit' session.pk %}" class="btn btn-sm btn-outline-navy">Edit Session</a>
+            </div>
+            <div class="card-body-sterling">
+                <div class="row g-2 small">
+                    <div class="col-sm-6"><span class="text-muted">Course:</span><br><strong>{{ session.course.name }} ({{ session.course.code }})</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Status:</span><br><span class="badge badge-soft-info">{{ session.get_status_display }}</span></div>
+                    <div class="col-sm-6"><span class="text-muted">Date:</span><br><strong>{{ session.date|ddmmyyyy }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Time:</span><br><strong>{{ session.start_time|time:"H:i" }} – {{ session.end_time|time:"H:i" }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Location Type:</span><br><strong>{{ session.get_location_type_display }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">School:</span><br><strong>{{ session.school.name|default:"—" }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Venue / Link:</span><br><strong>{{ session.place }}</strong></div>
+                    <div class="col-sm-6"><span class="text-muted">Class / Batch:</span><br><strong>{{ session.class_batch|default:"—" }}</strong></div>
+                </div>
+                <hr>
+                <div class="small">
+                    <span class="text-muted d-block mb-1">Assigned Trainers:</span>
+                    {% for a in session.assignments.all %}
+                    <span class="badge {% if a.is_substitute %}badge-soft-gold{% else %}badge-soft-navy{% endif %} me-1">
+                        {{ a.trainer.full_name }}{% if a.is_substitute %} (Substitute){% endif %}
+                    </span>
+                    {% empty %}
+                    <span class="text-muted">No trainers assigned.</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        {% if request.user.is_director %}
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-person-plus me-2"></i>Assign Substitute Trainer</h6>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" class="sterling-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="assign_substitute">
+                    {{ sub_form.as_p }}
+                    <button type="submit" class="btn btn-sm btn-gold">Assign Substitute</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-journal-check me-2"></i>Post-Session Delivery Log</h6>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" class="sterling-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="record_log">
+                    {{ log_form.as_p }}
+                    <button type="submit" class="btn btn-navy">Save Session Log</button>
+                </form>
+                {% if existing_log %}
+                <div class="mt-3 pt-3 border-top small text-muted">
+                    Last logged by <strong>{{ existing_log.recorded_by.full_name|default:"—" }}</strong>
+                    on {{ existing_log.recorded_at|date:"d-m-Y H:i" }}.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

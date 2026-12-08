@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="card-sterling">
+    <div class="card-header-sterling flex-wrap">
+        <h5><i class="bi bi-cash-coin me-2"></i>Expense Claim Approvals</h5>
+        <div class="btn-group btn-group-sm">
+            <a href="?status=PENDING" class="btn {% if status_filter == 'PENDING' %}btn-navy{% else %}btn-outline-navy{% endif %}">Pending</a>
+            <a href="?status=APPROVED" class="btn {% if status_filter == 'APPROVED' %}btn-navy{% else %}btn-outline-navy{% endif %}">Approved</a>
+            <a href="?status=REJECTED" class="btn {% if status_filter == 'REJECTED' %}btn-navy{% else %}btn-outline-navy{% endif %}">Rejected</a>
+            <a href="?status=ALL" class="btn {% if status_filter == 'ALL' %}btn-navy{% else %}btn-outline-navy{% endif %}">All</a>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sterling">
+            <thead>
+                <tr><th>Employee</th><th>Date</th><th>Purpose</th><th class="text-end">Amount</th><th>Bill</th><th>Status</th><th class="text-end">Action</th></tr>
+            </thead>
+            <tbody>
+                {% for c in page_obj %}
+                <tr>
+                    <td class="fw-semibold">{{ c.employee.full_name }}</td>
+                    <td class="tabular-nums">{{ c.claim_date|ddmmyyyy }}</td>
+                    <td>
+                        <div>{{ c.purpose }}</div>
+                        {% if c.session %}<div class="small text-muted">{{ c.session }}</div>{% endif %}
+                    </td>
+                    <td class="text-end tabular-nums fw-bold">{{ c.amount|inr }}</td>
+                    <td><a href="{% url 'claims:bill_download' c.pk %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-paperclip"></i> Bill</a></td>
+                    <td>
+                        <span class="badge {% if c.status == 'APPROVED' %}badge-soft-success{% elif c.status == 'REJECTED' %}badge-soft-danger{% else %}badge-soft-warning{% endif %}">
+                            {{ c.get_status_display }}
+                        </span>
+                        {% if c.status == 'APPROVED' %}
+                        <div class="mt-1">
+                            <span class="badge {% if c.reimbursement_status == 'REIMBURSED' %}badge-soft-navy{% else %}badge-soft-amber{% endif %}">
+                                {{ c.get_reimbursement_status_display }}
+                            </span>
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if c.status == 'PENDING' %}
+                        <form method="post" action="{% url 'claims:decision' c.pk %}" class="d-inline-flex gap-1">
+                            {% csrf_token %}
+                            <input type="text" name="comment" class="form-control form-control-sm" style="width: 120px;" placeholder="Comment...">
+                            <button type="submit" name="decision" value="approve" class="btn btn-sm btn-success">Approve</button>
+                            <button type="submit" name="decision" value="reject" class="btn btn-sm btn-outline-danger">Reject</button>
+                        </form>
+                        {% elif c.status == 'APPROVED' and c.reimbursement_status == 'UNPAID' %}
+                        <form method="post" action="{% url 'claims:reimburse' c.pk %}" data-confirm="Mark claim of {{ c.amount|inr }} as reimbursed?">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-gold">Mark Reimbursed</button>
+                        </form>
+                        {% else %}
+                        <span class="small text-muted">{{ c.reviewed_by.full_name|default:"—" }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7"><div class="empty-state"><i class="bi bi-cash-coin"></i><h6>No expense claims in this view</h6></div></td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="px-3 pb-3">{% include "includes/pagination.html" %}</div>
+</div>
+{% endblock %}

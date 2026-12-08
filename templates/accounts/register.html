@@ -1,0 +1,75 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Account | Sterling AI Academy</title>
+    <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{% static 'css/sterling.css' %}" rel="stylesheet">
+</head>
+<body>
+<div class="auth-wrapper">
+    <div class="auth-card" style="max-width: 480px;">
+        <div class="p-4 p-sm-5">
+            <div class="text-center mb-3">
+                <img src="{% static 'img/logo.png' %}" alt="Sterling AI Academy" style="height: 48px;" class="mb-2">
+                <h1 class="h4 fw-bold mb-1" style="color: var(--navy);">Create Your Account</h1>
+                <p class="text-muted small mb-0">Sterling AI Academy — Choose your role to get started</p>
+            </div>
+
+            {% if messages %}
+                {% for message in messages %}
+                <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} py-2 small">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+
+            <form method="post" class="sterling-form">
+                {% csrf_token %}
+                <p>
+                    <label for="id_role">Account Role</label>
+                    <select name="role" id="id_role" onchange="document.getElementById('trainerCheckWrap').style.display = this.value === 'EMPLOYEE' ? '' : 'none';">
+                        <option value="DIRECTOR" {% if portal_role == 'director' %}selected{% endif %}>Director / Admin</option>
+                        <option value="EMPLOYEE" {% if portal_role == 'employee' %}selected{% endif %}>Employee / Trainer</option>
+                    </select>
+                </p>
+                <p id="trainerCheckWrap" {% if portal_role == 'director' %}style="display:none;"{% endif %}>
+                    <label class="d-flex align-items-center gap-2 fw-normal">
+                        <input type="checkbox" name="is_trainer" checked>
+                        <span>I am a Trainer (conducts training sessions)</span>
+                    </label>
+                </p>
+                <p>
+                    <label for="id_full_name">Full Name</label>
+                    <input type="text" name="full_name" id="id_full_name" required placeholder="e.g. Asha Menon">
+                </p>
+                <p>
+                    <label for="id_email">Email Address</label>
+                    <input type="email" name="email" id="id_email" required placeholder="name@sterlingai.in">
+                </p>
+                <p>
+                    <label for="id_phone">Phone Number (Optional)</label>
+                    <input type="text" name="phone" id="id_phone" placeholder="9876543210">
+                </p>
+                <p>
+                    <label for="id_password">Password (min 8 chars)</label>
+                    <input type="password" name="password" id="id_password" required minlength="8" placeholder="Create a strong password">
+                </p>
+                <button type="submit" class="btn btn-navy w-100 py-2 mt-2">
+                    <i class="bi bi-person-plus me-1"></i> Create Account &amp; Sign In
+                </button>
+            </form>
+
+            <div class="d-flex justify-content-between align-items-center mt-3 small">
+                <a href="{% url 'core:dashboard' %}" class="text-decoration-none text-muted">&larr; Back to Home</a>
+                <a href="{% url 'accounts:login' %}?role={{ portal_role }}" class="text-decoration-none fw-semibold" style="color: var(--navy);">Already have an account? Sign In</a>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{% static 'js/sterling.js' %}"></script>
+</body>
+</html>

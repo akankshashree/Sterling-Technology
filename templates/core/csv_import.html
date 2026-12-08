@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h5><i class="bi bi-file-earmark-spreadsheet me-2"></i>Import Data from CSV</h5>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" enctype="multipart/form-data" class="sterling-form">
+                    {% csrf_token %}
+                    <p>
+                        <label for="id_entity_type">Data Type</label>
+                        <select name="entity_type" id="id_entity_type" required>
+                            <option value="employees">Employees</option>
+                            <option value="schools">Schools</option>
+                            <option value="courses">Courses</option>
+                            <option value="leave_types">Leave Types</option>
+                            <option value="holidays">Holidays</option>
+                        </select>
+                    </p>
+                    <p>
+                        <label for="id_csv_file">CSV File (UTF-8)</label>
+                        <input type="file" name="csv_file" id="id_csv_file" accept=".csv" required>
+                    </p>
+                    <button type="submit" class="btn btn-navy"><i class="bi bi-upload me-1"></i> Run Import</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-info-circle me-2"></i>Expected CSV Column Headers</h6>
+            </div>
+            <div class="card-body-sterling small">
+                <div class="mb-3">
+                    <strong style="color: var(--navy);">Employees:</strong>
+                    <code>email, full_name, phone, is_trainer, temp_password, employee_code, designation, date_of_joining</code>
+                </div>
+                <div class="mb-3">
+                    <strong style="color: var(--navy);">Schools:</strong>
+                    <code>name, address, contact_person, phone, email</code>
+                </div>
+                <div class="mb-3">
+                    <strong style="color: var(--navy);">Courses:</strong>
+                    <code>code, name, duration_hours, fee_amount, description</code>
+                </div>
+                <div class="mb-3">
+                    <strong style="color: var(--navy);">Leave Types:</strong>
+                    <code>code, name, default_annual_quota, is_paid</code>
+                </div>
+                <div>
+                    <strong style="color: var(--navy);">Holidays:</strong>
+                    <code>name, date, is_optional</code> <span class="text-muted">(Date: DD-MM-YYYY or YYYY-MM-DD)</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h5><i class="bi bi-journal-code me-2"></i>Edit Course — {{ course.name }}</h5>
+                <a href="{% url 'training:course_list' %}" class="btn btn-sm btn-outline-secondary">Back</a>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" class="sterling-form">
+                    {% csrf_token %}
+                    {{ form.as_p }}
+                    <button type="submit" class="btn btn-navy">Update Course</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-sterling">
+    <div class="card-header-sterling flex-wrap">
+        <h5><i class="bi bi-door-open me-2"></i>Login History</h5>
+        <form method="get" class="d-flex gap-2 flex-wrap" data-no-loader>
+            <input type="text" name="q" value="{{ q|default:'' }}" class="form-control form-control-sm" style="width: 210px;" placeholder="Search identifier, user, IP...">
+            <select name="status" class="form-select form-select-sm" style="width: 130px;">
+                <option value="">All Attempts</option>
+                <option value="success" {% if status_filter == 'success' %}selected{% endif %}>Success</option>
+                <option value="failed" {% if status_filter == 'failed' %}selected{% endif %}>Failed</option>
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-navy">Filter</button>
+        </form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sterling">
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Identifier</th>
+                    <th>User</th>
+                    <th>Status</th>
+                    <th>IP Address</th>
+                    <th>User Agent</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in page_obj %}
+                <tr>
+                    <td class="tabular-nums text-nowrap">{{ row.timestamp|date:"d-m-Y H:i" }}</td>
+                    <td>{{ row.identifier }}</td>
+                    <td>{{ row.user.full_name|default:"—" }}</td>
+                    <td>
+                        {% if row.success %}
+                        <span class="badge badge-soft-success">Success</span>
+                        {% else %}
+                        <span class="badge badge-soft-danger">Failed</span>
+                        {% endif %}
+                    </td>
+                    <td class="tabular-nums">{{ row.ip_address|default:"—" }}</td>
+                    <td class="small text-muted text-truncate" style="max-width: 260px;" title="{{ row.user_agent }}">{{ row.user_agent|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6">
+                        <div class="empty-state">
+                            <i class="bi bi-door-open"></i>
+                            <h6>No login history recorded</h6>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="px-3 pb-3">{% include "includes/pagination.html" %}</div>
+</div>
+{% endblock %}

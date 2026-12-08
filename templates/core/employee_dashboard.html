@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% load academy_tags %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h2 class="h4 fw-bold mb-0" style="color: var(--navy);">Welcome, {{ request.user.full_name }}</h2>
+        <div class="text-muted small">{{ request.user.role_label }} &bull; {{ today|ddmmyyyy }}</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'attendance:my_attendance' %}" class="btn btn-sm btn-navy"><i class="bi bi-clock me-1"></i> Attendance</a>
+        <a href="{% url 'leave:my_leaves' %}" class="btn btn-sm btn-outline-navy"><i class="bi bi-calendar2-minus me-1"></i> Apply Leave</a>
+        <a href="{% url 'claims:my_claims' %}" class="btn btn-sm btn-gold"><i class="bi bi-receipt me-1"></i> Submit Claim</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="kpi-card">
+            <div>
+                <div class="kpi-label">Today's Attendance</div>
+                {% if today_att and today_att.check_in %}
+                    <div class="kpi-value fs-5 text-success">Checked In ({{ today_att.check_in|time:"H:i" }})</div>
+                    <div class="kpi-sub">
+                        {% if today_att.check_out %}Checked Out: {{ today_att.check_out|time:"H:i" }}{% else %}Not checked out yet{% endif %}
+                    </div>
+                {% else %}
+                    <div class="kpi-value fs-5 text-warning">Not Checked In</div>
+                    <div class="kpi-sub"><a href="{% url 'attendance:my_attendance' %}" class="text-decoration-none">Go to Check-in &rarr;</a></div>
+                {% endif %}
+            </div>
+            <div class="kpi-icon kpi-icon-teal"><i class="bi bi-clock-history"></i></div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="kpi-card">
+            <div>
+                <div class="kpi-label">Remaining Leave ({{ today.year }})</div>
+                <div class="kpi-value tabular-nums">{{ total_remaining_leave }} days</div>
+                <div class="kpi-sub">Across {{ balances|length }} leave type(s)</div>
+            </div>
+            <div class="kpi-icon kpi-icon-navy"><i class="bi bi-calendar2-check"></i></div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="kpi-card">
+            <div>
+                <div class="kpi-label">Pending Expense Claims</div>
+                <div class="kpi-value tabular-nums">{{ pending_claims_count }}</div>
+                <div class="kpi-sub"><a href="{% url 'claims:my_claims' %}" class="text-decoration-none">View claims &rarr;</a></div>
+            </div>
+            <div class="kpi-icon kpi-icon-gold"><i class="bi bi-receipt"></i></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card-sterling h-100">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-calendar2-minus me-2"></i>Leave Balances ({{ today.year }})</h6>
+                <a href="{% url 'leave:my_leaves' %}" class="btn btn-sm btn-outline-navy">Apply</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sterling">
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th class="text-end">Allocated</th>
+                            <th class="text-end">Used</th>
+                            <th class="text-end">Remaining</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for b in balances %}
+                        <tr>
+                            <td class="fw-semibold">{{ b.leave_type.name }}</td>
+                            <td class="text-end tabular-nums">{{ b.allocated_days }}</td>
+                            <td class="text-end tabular-nums">{{ b.used_days }}</td>
+                            <td class="text-end tabular-nums fw-bold" style="color: var(--navy);">{{ b.remaining_days }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">No leave types configured yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card-sterling h-100">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-easel me-2"></i>{% if request.user.is_trainer %}Upcoming Assigned Sessions{% else %}Quick Links{% endif %}</h6>
+                {% if request.user.is_trainer %}
+                <a href="{% url 'training:my_sessions' %}" class="btn btn-sm btn-outline-navy">All Sessions</a>
+                {% endif %}
+            </div>
+            {% if request.user.is_trainer %}
+            <div class="table-responsive">
+                <table class="table table-sterling">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Time</th>
+                            <th>Course</th>
+                            <th>School / Venue</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in upcoming_sessions %}
+                        <tr>
+                            <td class="tabular-nums">{{ s.date|ddmmyyyy }}</td>
+                            <td class="tabular-nums">{{ s.start_time|time:"H:i" }}–{{ s.end_time|time:"H:i" }}</td>
+                            <td><a href="{% url 'training:session_detail' s.pk %}" class="fw-semibold text-decoration-none">{{ s.course.name }}</a></td>
+                            <td>{{ s.school.name|default:s.place }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4">
+                                <div class="empty-state py-4">
+                                    <i class="bi bi-easel"></i>
+                                    <h6>No upcoming sessions assigned</h6>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="card-body-sterling">
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <a href="{% url 'employees:my_profile' %}" class="btn btn-outline-navy w-100 py-3 text-start">
+                            <i class="bi bi-person-badge me-2"></i> Update My Profile
+                        </a>
+                    </div>
+                    <div class="col-sm-6">
+                        <a href="{% url 'finance:my_payslips' %}" class="btn btn-outline-navy w-100 py-3 text-start">
+                            <i class="bi bi-file-earmark-text me-2"></i> Download Payslips
+                        </a>
+                    </div>
+                    <div class="col-sm-6">
+                        <a href="{% url 'leave:calendar' %}" class="btn btn-outline-navy w-100 py-3 text-start">
+                            <i class="bi bi-calendar3 me-2"></i> Team Leave Calendar
+                        </a>
+                    </div>
+                    <div class="col-sm-6">
+                        <a href="{% url 'accounts:notifications' %}" class="btn btn-outline-navy w-100 py-3 text-start">
+                            <i class="bi bi-bell me-2"></i> View Notifications
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

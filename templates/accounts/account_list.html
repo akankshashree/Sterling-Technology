@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-sterling">
+    <div class="card-header-sterling flex-wrap">
+        <div>
+            <h5><i class="bi bi-shield-lock me-2"></i>User Accounts</h5>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <form method="get" class="d-flex gap-2 flex-wrap" data-no-loader>
+                <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" style="width: 220px;" placeholder="Search name, email, phone...">
+                <select name="role" class="form-select form-select-sm" style="width: 140px;">
+                    <option value="">All Roles</option>
+                    <option value="DIRECTOR" {% if role == 'DIRECTOR' %}selected{% endif %}>Director</option>
+                    <option value="TRAINER" {% if role == 'TRAINER' %}selected{% endif %}>Trainer</option>
+                    <option value="EMPLOYEE" {% if role == 'EMPLOYEE' %}selected{% endif %}>Employee</option>
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-navy">Filter</button>
+            </form>
+            <a href="{% url 'accounts:account_create' %}" class="btn btn-sm btn-navy">
+                <i class="bi bi-person-plus me-1"></i> Create Account
+            </a>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sterling">
+            <thead>
+                <tr>
+                    <th>Full Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Joined</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in page_obj %}
+                <tr>
+                    <td class="fw-semibold">{{ u.full_name }}</td>
+                    <td>{{ u.email }}</td>
+                    <td>{{ u.phone|default:"—" }}</td>
+                    <td>
+                        {% if u.is_director %}
+                        <span class="badge badge-soft-gold">Director</span>
+                        {% elif u.is_trainer %}
+                        <span class="badge badge-soft-navy">Trainer</span>
+                        {% else %}
+                        <span class="badge badge-soft-muted">Employee</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if u.is_active %}
+                        <span class="badge badge-soft-success">Active</span>
+                        {% else %}
+                        <span class="badge badge-soft-danger">Inactive</span>
+                        {% endif %}
+                    </td>
+                    <td class="tabular-nums">{{ u.date_joined|date:"d-m-Y" }}</td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-1">
+                            <a href="{% url 'accounts:account_reset_password' u.pk %}" class="btn btn-sm btn-outline-secondary" title="Reset Password">
+                                <i class="bi bi-key"></i>
+                            </a>
+                            {% if u.pk != request.user.pk %}
+                            <form method="post" action="{% url 'accounts:account_toggle_active' u.pk %}"
+                                  data-confirm="{% if u.is_active %}Deactivate{% else %}Activate{% endif %} account for {{ u.full_name }}?">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                                    {% if u.is_active %}Deactivate{% else %}Activate{% endif %}
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7">
+                        <div class="empty-state">
+                            <i class="bi bi-people"></i>
+                            <h6>No user accounts found</h6>
+                            <p class="small mb-0">Try adjusting your search or create a new account.</p>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="px-3 pb-3">
+        {% include "includes/pagination.html" %}
+    </div>
+</div>
+{% endblock %}

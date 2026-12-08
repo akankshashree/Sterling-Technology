@@ -3,6 +3,7 @@ from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
 from django.core.paginator import Paginator
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -12,9 +13,100 @@ from accounts.permissions import director_required
 from accounts.services import get_client_ip, log_audit
 
 
+def initial_setup_view(request):
+    """Allow creating the very first Director account only when no users exist yet."""
+    if User.objects.exists():
+        return redirect('accounts:login')
+    if request.method == 'POST':
+        full_name = request.POST.get('full_name', '').strip()
+        email = request.POST.get('email', '').strip().lower()
+        phone = request.POST.get('phone', '').strip() or None
+        password = request.POST.get('password', '')
+        if not full_name or not email or len(password) < 8:
+            messages.error(request, 'Please provide full name, valid email, and a password (at least 8 characters).')
+        else:
+            user = User.objects.create_superuser(
+                email=email,
+                full_name=full_name,
+                password=password,
+                phone=phone,
+            )
+            from employees.models import EmployeeProfile
+            EmployeeProfile.objects.get_or_create(user=user, defaults={'designation': 'Director'})
+            login(request, user, backend='accounts.backends.EmailOrPhoneBackend')
+            messages.success(request, 'Director account created! Welcome to Sterling AI Academy.')
+            return redirect('core:dashboard')
+    return render(request, 'accounts/initial_setup.html', {'page_title': 'Initial Setup'})
+
+
+def register_view(request):
+    """Allow creating a Director or Employee/Trainer account from the home/login portal."""
+    if request.user.is_authenticated:
+        return redirect('core:dashboard')
+    portal_role = request.GET.get('role', 'employee').lower()
+    if portal_role not in ('director', 'employee'):
+        portal_role = 'employee'
+
+    if request.method == 'POST':
+        full_name = request.POST.get('full_name', '').strip()
+        email = request.POST.get('email', '').strip().lower()
+        phone = request.POST.get('phone', '').strip() or None
+        password = request.POST.get('password', '')
+        selected_role = request.POST.get('role', 'EMPLOYEE').upper()
+        is_trainer = request.POST.get('is_trainer') == 'on'
+
+        if not full_name or not email or len(password) < 8:
+            messages.error(request, 'Please provide full name, valid email, and a password (at least 8 characters).')
+        elif User.objects.filter(email__iexact=email).exists():
+            messages.error(request, 'An account with this email already exists. Please sign in.')
+        elif phone and User.objects.filter(phone=phone).exists():
+            messages.error(request, 'An account with this phone number already exists.')
+        else:
+            if selected_role == User.Role.DIRECTOR:
+                user = User.objects.create_superuser(
+                    email=email,
+                    full_name=full_name,
+                    password=password,
+                    phone=phone,
+                )
+            else:
+                user = User.objects.create_user(
+                    email=email,
+                    full_name=full_name,
+                    password=password,
+                    phone=phone,
+                    role=User.Role.EMPLOYEE,
+                    is_trainer=is_trainer,
+                )
+            from employees.models import EmployeeProfile
+            EmployeeProfile.objects.get_or_create(
+                user=user,
+                defaults={'designation': 'Director' if user.is_director else ('Trainer' if user.is_trainer else 'Employee')},
+            )
+            log_audit(
+                user,
+                'USER_REGISTERED',
+                'User',
+                user.pk,
+                f'Registered {user.role_label} account for {user.full_name}.',
+                request=request,
+            )
+            login(request, user, backend='accounts.backends.EmailOrPhoneBackend')
+            messages.success(request, f'Account created! Welcome, {user.full_name}.')
+            return redirect('core:dashboard')
+
+    return render(request, 'accounts/register.html', {
+        'portal_role': portal_role,
+        'page_title': 'Create Account',
+    })
+
+
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('core:dashboard')
+    portal_role = request.GET.get('role', '').lower()
+    if portal_role not in ('director', 'employee'):
+        portal_role = ''
     form = LoginForm(request=request, data=request.POST or None)
     if request.method == 'POST':
         identifier = request.POST.get('identifier', '').strip()
@@ -43,7 +135,11 @@ def login_view(request):
                 user_agent=(request.META.get('HTTP_USER_AGENT', '') or '')[:300],
                 success=False,
             )
-    return render(request, 'accounts/login.html', {'form': form})
+    return render(request, 'accounts/login.html', {
+        'form': form,
+        'portal_role': portal_role,
+        'no_users_exist': not User.objects.exists(),
+    })
 
 
 @require_POST
@@ -74,7 +170,7 @@ def account_list_view(request):
     role = request.GET.get('role', '').strip()
     qs = User.objects.all()
     if q:
-        qs = qs.filter(full_name__icontains=q) | qs.filter(email__icontains=q) | qs.filter(phone__icontains=q)
+        qs = qs.filter(Q(full_name__icontains=q) | Q(email__icontains=q) | Q(phone__icontains=q))
     if role == 'DIRECTOR':
         qs = qs.filter(role=User.Role.DIRECTOR)
     elif role == 'TRAINER':
@@ -166,10 +262,20 @@ def account_reset_password_view(request, pk):
 @director_required
 def login_history_view(request):
     qs = LoginHistory.objects.select_related('user').all()
+    q = request.GET.get('q', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+    if q:
+        qs = qs.filter(Q(identifier__icontains=q) | Q(user__full_name__icontains=q) | Q(ip_address__icontains=q))
+    if status_filter == 'success':
+        qs = qs.filter(success=True)
+    elif status_filter == 'failed':
+        qs = qs.filter(success=False)
     paginator = Paginator(qs, 40)
     page_obj = paginator.get_page(request.GET.get('page'))
     return render(request, 'accounts/login_history.html', {
         'page_obj': page_obj,
+        'q': q,
+        'status_filter': status_filter,
         'page_title': 'Login History',
     })
 
@@ -179,7 +285,9 @@ def audit_log_view(request):
     qs = AuditLog.objects.select_related('actor').all()
     q = request.GET.get('q', '').strip()
     if q:
-        qs = qs.filter(summary__icontains=q) | qs.filter(action__icontains=q) | qs.filter(target_model__icontains=q)
+        qs = qs.filter(
+            Q(summary__icontains=q) | Q(action__icontains=q) | Q(target_model__icontains=q) | Q(actor__full_name__icontains=q)
+        )
     paginator = Paginator(qs.distinct(), 40)
     page_obj = paginator.get_page(request.GET.get('page'))
     return render(request, 'accounts/audit_log.html', {

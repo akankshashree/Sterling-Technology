@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <span class="badge badge-soft-navy">{{ profile.user.role_label }}</span>
+        {% if not profile.user.is_active %}<span class="badge badge-soft-danger">Inactive</span>{% endif %}
+    </div>
+    <a href="{% url 'employees:employee_list' %}" class="btn btn-sm btn-outline-secondary">Back to Directory</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h5><i class="bi bi-person-lines-fill me-2"></i>Edit Employee Record — {{ profile.user.full_name }}</h5>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" class="sterling-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="edit_profile">
+                    {{ form.as_p }}
+                    <button type="submit" class="btn btn-navy">Save Employee Record</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h6><i class="bi bi-folder2-open me-2"></i>Employee Documents</h6>
+            </div>
+            <div class="card-body-sterling">
+                <form method="post" enctype="multipart/form-data" class="sterling-form mb-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="upload_doc">
+                    {{ doc_form.as_p }}
+                    <button type="submit" class="btn btn-sm btn-navy">Upload Document</button>
+                </form>
+                <div class="table-responsive">
+                    <table class="table table-sterling table-sm">
+                        <thead>
+                            <tr><th>Title</th><th>Type</th><th class="text-end">Download</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for doc in documents %}
+                            <tr>
+                                <td class="fw-semibold">{{ doc.title }}</td>
+                                <td><span class="badge badge-soft-muted">{{ doc.get_doc_type_display }}</span></td>
+                                <td class="text-end">
+                                    <a href="{% url 'employees:document_download' doc.pk %}" class="btn btn-sm btn-outline-navy"><i class="bi bi-download"></i></a>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="3" class="text-center text-muted small py-3">No documents uploaded.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

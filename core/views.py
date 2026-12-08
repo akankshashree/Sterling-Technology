@@ -18,8 +18,12 @@ from leave.services import ensure_employee_balances
 from training.models import TrainingSession
 
 
-@login_required
 def dashboard_view(request):
+    if not request.user.is_authenticated:
+        return render(request, 'core/home.html', {
+            'no_users_exist': not User.objects.exists(),
+            'page_title': 'Welcome',
+        })
     today = timezone.localdate()
 
     if request.user.is_director:

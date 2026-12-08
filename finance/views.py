@@ -9,6 +9,7 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, Spacer
 
 from accounts.models import Notification
@@ -330,7 +331,7 @@ def payslip_pdf_view(request, pk):
             ['Working Days', str(payslip.working_days), 'Present Days', str(payslip.present_days)],
             ['Unpaid Leave Days', str(payslip.unpaid_leave_days), 'Bank Account', (profile.bank_account_number if profile and profile.bank_account_number else '—')],
         ]
-        elements.append(styled_data_table(info_rows, col_widths=[36, 54, 36, 52]))
+        elements.append(styled_data_table(info_rows, col_widths=[36 * mm, 54 * mm, 36 * mm, 52 * mm]))
         elements.append(Spacer(1, 12))
 
         pay_rows = [
@@ -343,7 +344,7 @@ def payslip_pdf_view(request, pk):
             ['Total Deductions', format_inr(payslip.total_deductions)],
             ['Net Pay', format_inr(payslip.net_pay)],
         ]
-        elements.append(styled_data_table(pay_rows, col_widths=[120, 58], right_align_cols=[1]))
+        elements.append(styled_data_table(pay_rows, col_widths=[120 * mm, 58 * mm], right_align_cols=[1]))
         if payslip.notes:
             elements.append(Spacer(1, 10))
             elements.append(Paragraph(f'Notes: {payslip.notes}', styles['CellText']))
@@ -407,13 +408,13 @@ def profit_loss_view(request):
                 ['Total Expenses', format_inr(pnl['total_expenses'])],
                 ['Net Profit / Loss (Cash)', format_inr(pnl['net_profit'])],
             ]
-            elements.append(styled_data_table(s_rows, col_widths=[120, 58], right_align_cols=[1]))
+            elements.append(styled_data_table(s_rows, col_widths=[120 * mm, 58 * mm], right_align_cols=[1]))
             elements.append(Spacer(1, 14))
             elements.append(Paragraph('Expenses by Category', styles['SectionHeading']))
             c_rows = [['Category', 'Amount (INR)']] + [
                 [c['label'], format_inr(c['total'])] for c in pnl['expense_by_category']
             ]
-            elements.append(styled_data_table(c_rows, col_widths=[120, 58], right_align_cols=[1]))
+            elements.append(styled_data_table(c_rows, col_widths=[120 * mm, 58 * mm], right_align_cols=[1]))
             return elements
 
         buf = build_pdf_response_buffer('Profit & Loss Report', period_label, builder)
