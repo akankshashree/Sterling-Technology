@@ -17,7 +17,7 @@
             <div class="text-center mb-3">
                 <img src="{% static 'img/logo.png' %}" alt="Sterling AI Academy" style="height: 48px;" class="mb-2">
                 <h1 class="h4 fw-bold mb-1" style="color: var(--navy);">Create Your Account</h1>
-                <p class="text-muted small mb-0">Sterling AI Academy — Choose your role to get started</p>
+                <p class="text-muted small mb-0">Sterling AI Academy — Create your employee account</p>
             </div>
 
             {% if messages %}
@@ -28,19 +28,6 @@
 
             <form method="post" class="sterling-form">
                 {% csrf_token %}
-                <p>
-                    <label for="id_role">Account Role</label>
-                    <select name="role" id="id_role" onchange="document.getElementById('trainerCheckWrap').style.display = this.value === 'EMPLOYEE' ? '' : 'none';">
-                        <option value="DIRECTOR" {% if portal_role == 'director' %}selected{% endif %}>Director / Admin</option>
-                        <option value="EMPLOYEE" {% if portal_role == 'employee' %}selected{% endif %}>Employee / Trainer</option>
-                    </select>
-                </p>
-                <p id="trainerCheckWrap" {% if portal_role == 'director' %}style="display:none;"{% endif %}>
-                    <label class="d-flex align-items-center gap-2 fw-normal">
-                        <input type="checkbox" name="is_trainer" checked>
-                        <span>I am a Trainer (conducts training sessions)</span>
-                    </label>
-                </p>
                 <p>
                     <label for="id_full_name">Full Name</label>
                     <input type="text" name="full_name" id="id_full_name" required placeholder="e.g. Asha Menon">

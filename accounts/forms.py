@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import PermissionDenied
 from accounts.models import User
 
 
@@ -32,7 +33,14 @@ class LoginForm(forms.Form):
         identifier = cleaned.get('identifier', '').strip()
         password = cleaned.get('password', '')
         if identifier and password:
-            self.user_cache = authenticate(self.request, username=identifier, password=password)
+            try:
+                self.user_cache = authenticate(self.request, username=identifier, password=password)
+            except PermissionDenied:
+                # Raised by django-axes after too many failed attempts.
+                raise forms.ValidationError(
+                    'Too many failed sign-in attempts. Please wait a while and try again, '
+                    'or ask your Director to reset your password.'
+                )
             if self.user_cache is None:
                 raise forms.ValidationError('Invalid email/phone or password, or account is inactive.')
         return cleaned

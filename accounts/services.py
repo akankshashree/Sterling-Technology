@@ -10,12 +10,34 @@ logger = logging.getLogger(__name__)
 
 
 def get_client_ip(request):
+    """
+    Return the real client IP.
+
+    X-Forwarded-For is a comma-separated list where anyone can PREPEND fake
+    values, but each trusted proxy APPENDS the address it actually saw. So we
+    count from the right: with TRUSTED_PROXY_COUNT=1 the last entry is the one
+    our own proxy recorded. The left-most value is never trusted.
+    """
     if not request:
         return None
-    xff = request.META.get('HTTP_X_FORWARDED_FOR')
-    if xff:
-        return xff.split(',')[0].strip()
+    count = getattr(settings, 'TRUSTED_PROXY_COUNT', 1)
+    xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    if count > 0 and xff:
+        parts = [p.strip() for p in xff.split(',') if p.strip()]
+        if len(parts) >= count:
+            return parts[-count]
     return request.META.get('REMOTE_ADDR')
+
+
+def get_login_identifier(request, credentials=None):
+    """
+    The email/phone a visitor typed on the login form, normalised.
+    Used by django-axes so failed attempts are counted per account
+    (our login form calls the field "identifier", not "username"/"email").
+    """
+    credentials = credentials or {}
+    value = credentials.get('username') or (request.POST.get('identifier') if request else '') or ''
+    return value.strip().lower() or None
 
 
 def log_audit(actor, action, target_model, target_id='', summary='', changes=None, request=None):

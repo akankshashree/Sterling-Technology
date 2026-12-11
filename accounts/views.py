@@ -1,16 +1,47 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from accounts.forms import AccountCreateForm, DirectorResetPasswordForm, LoginForm
 from accounts.models import AuditLog, LoginHistory, Notification, User
 from accounts.permissions import director_required
 from accounts.services import get_client_ip, log_audit
+
+
+def _safe_redirect_target(request, url):
+    """Return `url` only if it stays on this site (blocks //evil.com and similar)."""
+    if url and url_has_allowed_host_and_scheme(
+        url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return url
+    return None
+
+
+def _check_new_account_input(full_name, email, password):
+    """Shared validation for public sign-up forms. Returns an error message or None."""
+    if not full_name or not email:
+        return 'Please provide your full name and email address.'
+    try:
+        validate_email(email)
+    except ValidationError:
+        return 'Please enter a valid email address.'
+    try:
+        validate_password(password, user=User(email=email, full_name=full_name))
+    except ValidationError as exc:
+        return ' '.join(exc.messages)
+    return None
 
 
 def initial_setup_view(request):
@@ -22,8 +53,9 @@ def initial_setup_view(request):
         email = request.POST.get('email', '').strip().lower()
         phone = request.POST.get('phone', '').strip() or None
         password = request.POST.get('password', '')
-        if not full_name or not email or len(password) < 8:
-            messages.error(request, 'Please provide full name, valid email, and a password (at least 8 characters).')
+        error = _check_new_account_input(full_name, email, password)
+        if error:
+            messages.error(request, error)
         else:
             user = User.objects.create_superuser(
                 email=email,
@@ -40,49 +72,43 @@ def initial_setup_view(request):
 
 
 def register_view(request):
-    """Allow creating a Director or Employee/Trainer account from the home/login portal."""
+    """
+    Optional employee self-registration (OFF unless ALLOW_SELF_REGISTRATION=True).
+
+    Even when enabled, public sign-up can only ever create a plain Employee.
+    Directors and Trainers are created or promoted by a Director.
+    """
     if request.user.is_authenticated:
         return redirect('core:dashboard')
-    portal_role = request.GET.get('role', 'employee').lower()
-    if portal_role not in ('director', 'employee'):
-        portal_role = 'employee'
+    if not settings.ALLOW_SELF_REGISTRATION:
+        messages.info(request, 'Accounts are created by your Director. Please sign in, or contact your Director for access.')
+        return redirect('accounts:login')
+    portal_role = 'employee'
 
     if request.method == 'POST':
         full_name = request.POST.get('full_name', '').strip()
         email = request.POST.get('email', '').strip().lower()
         phone = request.POST.get('phone', '').strip() or None
         password = request.POST.get('password', '')
-        selected_role = request.POST.get('role', 'EMPLOYEE').upper()
-        is_trainer = request.POST.get('is_trainer') == 'on'
 
-        if not full_name or not email or len(password) < 8:
-            messages.error(request, 'Please provide full name, valid email, and a password (at least 8 characters).')
+        error = _check_new_account_input(full_name, email, password)
+        if error:
+            messages.error(request, error)
         elif User.objects.filter(email__iexact=email).exists():
             messages.error(request, 'An account with this email already exists. Please sign in.')
         elif phone and User.objects.filter(phone=phone).exists():
             messages.error(request, 'An account with this phone number already exists.')
         else:
-            if selected_role == User.Role.DIRECTOR:
-                user = User.objects.create_superuser(
-                    email=email,
-                    full_name=full_name,
-                    password=password,
-                    phone=phone,
-                )
-            else:
-                user = User.objects.create_user(
-                    email=email,
-                    full_name=full_name,
-                    password=password,
-                    phone=phone,
-                    role=User.Role.EMPLOYEE,
-                    is_trainer=is_trainer,
-                )
-            from employees.models import EmployeeProfile
-            EmployeeProfile.objects.get_or_create(
-                user=user,
-                defaults={'designation': 'Director' if user.is_director else ('Trainer' if user.is_trainer else 'Employee')},
+            user = User.objects.create_user(
+                email=email,
+                full_name=full_name,
+                password=password,
+                phone=phone,
+                role=User.Role.EMPLOYEE,
+                is_trainer=False,
             )
+            from employees.models import EmployeeProfile
+            EmployeeProfile.objects.get_or_create(user=user, defaults={'designation': 'Employee'})
             log_audit(
                 user,
                 'USER_REGISTERED',
@@ -123,8 +149,8 @@ def login_view(request):
             if user.must_change_password:
                 messages.info(request, 'Please update your temporary password before continuing.')
                 return redirect('accounts:change_password')
-            next_url = request.GET.get('next') or request.POST.get('next')
-            if next_url and next_url.startswith('/'):
+            next_url = _safe_redirect_target(request, request.GET.get('next') or request.POST.get('next'))
+            if next_url:
                 return redirect(next_url)
             return redirect('core:dashboard')
         else:
@@ -314,8 +340,9 @@ def notification_mark_read_view(request, pk):
     notif = get_object_or_404(Notification, pk=pk, recipient=request.user)
     notif.is_read = True
     notif.save(update_fields=['is_read'])
-    if notif.link and notif.link.startswith('/'):
-        return redirect(notif.link)
+    target = _safe_redirect_target(request, notif.link)
+    if target:
+        return redirect(target)
     return redirect('accounts:notifications')
 
 

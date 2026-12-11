@@ -57,7 +57,7 @@
         <div class="d-flex gap-2 flex-wrap">
             <a href="{% url 'accounts:login' %}?role=director" class="btn btn-sm btn-outline-navy">Director Login</a>
             <a href="{% url 'accounts:login' %}?role=employee" class="btn btn-sm btn-navy">Employee Login</a>
-            <a href="{% url 'accounts:register' %}" class="btn btn-sm btn-gold">Create Account</a>
+            {% if ALLOW_SELF_REGISTRATION %}<a href="{% url 'accounts:register' %}" class="btn btn-sm btn-gold">Create Account</a>{% endif %}
         </div>
     </div>
 </nav>
@@ -129,9 +129,6 @@
                         <a href="{% url 'accounts:login' %}?role=director" class="btn btn-gold flex-grow-1 py-2">
                             Sign In <i class="bi bi-arrow-right ms-1"></i>
                         </a>
-                        <a href="{% url 'accounts:register' %}?role=director" class="btn btn-outline-navy py-2">
-                            Create Account
-                        </a>
                     </div>
                 </div>
             </div>
@@ -152,9 +149,9 @@
                         <a href="{% url 'accounts:login' %}?role=employee" class="btn btn-navy flex-grow-1 py-2">
                             Sign In <i class="bi bi-arrow-right ms-1"></i>
                         </a>
-                        <a href="{% url 'accounts:register' %}?role=employee" class="btn btn-outline-navy py-2">
+                        {% if ALLOW_SELF_REGISTRATION %}<a href="{% url 'accounts:register' %}" class="btn btn-outline-navy py-2">
                             Create Account
-                        </a>
+                        </a>{% endif %}
                     </div>
                 </div>
             </div>

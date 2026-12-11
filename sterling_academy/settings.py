@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
@@ -50,6 +51,18 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 
+# Django admin location. Set DJANGO_ADMIN_URL on Render to something private,
+# e.g. "sterling-ops-7f3k/", so the admin login is not at the well-known /admin/.
+ADMIN_URL = os.environ.get("DJANGO_ADMIN_URL", "admin/").strip("/") + "/"
+
+# Public self-registration is OFF by default: the Director creates accounts
+# from User Accounts. Set ALLOW_SELF_REGISTRATION=True to let employees sign
+# themselves up (they can only ever become plain Employees, never Directors).
+ALLOW_SELF_REGISTRATION = (
+    os.environ.get("ALLOW_SELF_REGISTRATION", "False").lower() == "true"
+)
+
+
 # --------------------------------------------------
 # APPLICATIONS
 # --------------------------------------------------
@@ -70,6 +83,9 @@ INSTALLED_APPS = [
     "training",
     "claims",
     "finance",
+
+    # Login lockout / brute-force protection
+    "axes",
 ]
 
 
@@ -93,8 +109,12 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Sends users with a temporary password to the change-password page.
+    "accounts.middleware.ForcePasswordChangeMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Must be last: returns the lockout response after too many failed logins.
+    "axes.middleware.AxesMiddleware",
 ]
 
 
@@ -121,6 +141,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "core.context_processors.academy_context",
             ],
         },
     },
@@ -156,6 +177,42 @@ else:
     raise ImproperlyConfigured(
         "DATABASE_URL must be configured for production."
     )
+
+
+# --------------------------------------------------
+# AUTHENTICATION BACKENDS, PASSWORD HASHING, LOGIN LOCKOUT
+# --------------------------------------------------
+
+AUTHENTICATION_BACKENDS = [
+    # Axes must be first so locked-out users are rejected before any password check.
+    "axes.backends.AxesStandaloneBackend",
+    # Email OR phone login.
+    "accounts.backends.EmailOrPhoneBackend",
+]
+
+# Argon2 for new passwords. PBKDF2 stays listed so existing hashes keep
+# working and are upgraded to Argon2 automatically at the user's next login.
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+]
+
+# Number of trusted reverse proxies in front of Django that append to
+# X-Forwarded-For. Used for login history, audit log and lockout.
+# If the IPs shown in Login History look like proxy addresses, raise this.
+TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", "1"))
+
+AXES_FAILURE_LIMIT = int(os.environ.get("AXES_FAILURE_LIMIT", "5"))
+AXES_COOLOFF_TIME = timedelta(minutes=int(os.environ.get("AXES_COOLOFF_MINUTES", "15")))
+# Lock a specific account + IP combination (an outsider cannot lock out
+# a real user from their own network by guessing at it from elsewhere).
+AXES_LOCKOUT_PARAMETERS = [["ip_address", "username"]]
+AXES_RESET_ON_SUCCESS = True
+AXES_CLIENT_IP_CALLABLE = "accounts.services.get_client_ip"
+AXES_USERNAME_CALLABLE = "accounts.services.get_login_identifier"
+AXES_LOCKOUT_TEMPLATE = "accounts/locked_out.html"
+AXES_ENABLED = os.environ.get("AXES_ENABLED", "True").lower() == "true"
 
 
 # --------------------------------------------------
@@ -274,5 +331,15 @@ SECURE_SSL_REDIRECT = (
 
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+
+# Idle timeout: users are signed out after this many seconds without activity.
+SESSION_COOKIE_AGE = int(os.environ.get("SESSION_IDLE_SECONDS", "7200"))
+SESSION_SAVE_EVERY_REQUEST = True
+
+# HSTS tells browsers to use HTTPS only. Subdomains are deliberately NOT
+# included because sterlingai.in hosts other sites.
+SECURE_HSTS_SECONDS = 0 if DEBUG else int(os.environ.get("SECURE_HSTS_SECONDS", "2592000"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+SECURE_HSTS_PRELOAD = False
 
 X_FRAME_OPTIONS = "DENY"
