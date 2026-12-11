@@ -1,4 +1,3 @@
-
 import os
 from pathlib import Path
 
@@ -21,17 +20,17 @@ load_dotenv(BASE_DIR / ".env")
 # SECURITY SETTINGS
 # --------------------------------------------------
 
+DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() == "true"
+
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 
 if not SECRET_KEY:
-    if os.environ.get("DJANGO_DEBUG", "False").lower() == "true":
+    if DEBUG:
         SECRET_KEY = "django-insecure-local-development-only-key"
     else:
         raise ImproperlyConfigured(
             "DJANGO_SECRET_KEY must be configured."
         )
-
-DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() == "true"
 
 ALLOWED_HOSTS = [
     host.strip()
@@ -87,6 +86,9 @@ AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # WhiteNoise serves /static/ files when DEBUG=False (Render).
+    # Must sit directly after SecurityMiddleware.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -192,8 +194,16 @@ USE_TZ = True
 # --------------------------------------------------
 # STATIC AND MEDIA FILES
 # --------------------------------------------------
+# Expected layout in the repo:
+#   static/css/sterling.css
+#   static/img/logo.png
+#   static/img/favicon.png
+# (or the same paths inside an app's own static/ folder)
+#
+# `python manage.py collectstatic` copies everything into STATIC_ROOT,
+# and WhiteNoise serves it from there.
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
@@ -201,7 +211,18 @@ STATICFILES_DIRS = [
     BASE_DIR / "static",
 ] if (BASE_DIR / "static").exists() else []
 
-MEDIA_URL = "media/"
+# Django 4.2+ style. CompressedStaticFilesStorage (not the Manifest variant)
+# so a missing file never crashes a page render with a 500.
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+    },
+}
+
+MEDIA_URL = "/media/"
 
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -241,6 +262,11 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 # --------------------------------------------------
 # SECURITY HEADERS
 # --------------------------------------------------
+
+# Render terminates HTTPS at its proxy and forwards plain HTTP to Django.
+# This header tells Django the original request was HTTPS, so
+# SECURE_SSL_REDIRECT and secure cookies don't cause redirect loops.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 SECURE_SSL_REDIRECT = (
     os.environ.get("SECURE_SSL_REDIRECT", "False").lower() == "true"
