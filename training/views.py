@@ -168,7 +168,7 @@ def session_timetable_view(request):
     })
 
 
-@login_required
+@trainer_or_director_required
 def session_create_view(request):
     form = TrainingSessionForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():

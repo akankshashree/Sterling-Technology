@@ -54,10 +54,10 @@
             <a href="{% url 'training:timetable' %}" class="sidebar-link {% if app_name == 'training' and url_name == 'timetable' %}active{% endif %}">
                 <i class="bi bi-calendar-week"></i><span>Training Timetable</span>
             </a>
-            {% endif %}
             <a href="{% url 'training:session_create' %}" class="sidebar-link {% if app_name == 'training' and url_name == 'session_create' %}active{% endif %}">
                 <i class="bi bi-plus-circle"></i><span>Schedule Session</span>
             </a>
+            {% endif %}
             <a href="{% url 'claims:my_claims' %}" class="sidebar-link {% if app_name == 'claims' and url_name == 'my_claims' %}active{% endif %}">
                 <i class="bi bi-receipt"></i><span>My Expense Claims</span>
             </a>

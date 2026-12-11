@@ -14,6 +14,7 @@ from accounts.permissions import director_required
 from accounts.services import log_audit, notify_directors, notify_user
 from claims.forms import ExpenseClaimForm
 from claims.models import ExpenseClaim
+from core.files import file_response
 from core.formatting import format_inr
 
 
@@ -151,6 +152,4 @@ def claim_bill_download_view(request, pk):
     claim = get_object_or_404(ExpenseClaim, pk=pk)
     if not (request.user.is_director or claim.employee_id == request.user.id):
         raise PermissionDenied('You do not have permission to view this bill.')
-    if not claim.bill or not os.path.exists(claim.bill.path):
-        raise Http404('Bill file not found.')
-    return FileResponse(open(claim.bill.path, 'rb'), as_attachment=True, filename=os.path.basename(claim.bill.name))
+    return file_response(claim.bill, 'Bill file not found.')

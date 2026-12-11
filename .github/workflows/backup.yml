@@ -1,0 +1,66 @@
+name: Nightly database backup
+
+# Dumps the live Neon database every night, encrypts it, and keeps it for 30 days
+# as a downloadable "artifact" of the run. Needs two repository secrets:
+#   DATABASE_URL       Neon connection string (the DIRECT one, not "pooled")
+#   BACKUP_PASSPHRASE  a long random phrase; without it a backup cannot be opened
+# The job refuses to run if the repository is public.
+
+on:
+  schedule:
+    - cron: "30 20 * * *"      # 02:00 India time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Refuse to run on a public repository
+        run: |
+          private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
+          if [ "$private" != "true" ]; then
+            echo "::error::This repository is public. Make it private before backups can run."
+            exit 1
+          fi
+
+      - name: Check secrets are set
+        run: |
+          [ -n "$DATABASE_URL" ] || { echo "::error::Secret DATABASE_URL is missing"; exit 1; }
+          [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::Secret BACKUP_PASSPHRASE is missing"; exit 1; }
+
+      - name: Install a pg_dump that matches the Neon server version
+        run: |
+          major=$(( $(psql "$DATABASE_URL" -tAc "show server_version_num") / 10000 ))
+          echo "Neon server major version: $major"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq "postgresql-client-$major"
+          echo "PG_BIN=/usr/lib/postgresql/$major/bin" >> "$GITHUB_ENV"
+
+      - name: Dump and encrypt
+        run: |
+          stamp=$(date -u +%Y-%m-%d_%H%M)
+          "$PG_BIN/pg_dump" --format=custom --no-owner --no-privileges \
+            --file="sterling_$stamp.dump" "$DATABASE_URL"
+          [ -s "sterling_$stamp.dump" ] || { echo "::error::Dump is empty"; exit 1; }
+          gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 \
+            --passphrase "$BACKUP_PASSPHRASE" -o "sterling_$stamp.dump.gpg" "sterling_$stamp.dump"
+          rm "sterling_$stamp.dump"
+          ls -l sterling_*.gpg
+          echo "BACKUP_FILE=sterling_$stamp.dump.gpg" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sterling-backup
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 30
+          if-no-files-found: error

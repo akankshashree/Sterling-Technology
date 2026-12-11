@@ -6,6 +6,7 @@ from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404
+from core.files import file_response
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -187,9 +188,7 @@ def document_download_view(request, pk):
     doc = get_object_or_404(EmployeeDocument.objects.select_related('employee__user'), pk=pk)
     if not (request.user.is_director or doc.employee.user_id == request.user.id):
         raise PermissionDenied('You do not have permission to view this document.')
-    if not doc.file or not os.path.exists(doc.file.path):
-        raise Http404('Document file not found.')
-    return FileResponse(open(doc.file.path, 'rb'), as_attachment=True, filename=os.path.basename(doc.file.name))
+    return file_response(doc.file, 'Document file not found.')
 
 
 @director_required

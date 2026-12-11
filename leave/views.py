@@ -17,6 +17,7 @@ from accounts.models import Notification, User
 from accounts.permissions import director_required
 from accounts.services import log_audit, notify_directors, notify_user
 from core.excel_utils import build_excel_buffer
+from core.files import file_response
 from leave.forms import HolidayForm, LeaveApplyForm, LeaveTypeForm
 from leave.models import Holiday, LeaveBalance, LeaveRequest, LeaveType
 from leave.services import (
@@ -357,6 +358,4 @@ def leave_attachment_download_view(request, pk):
     lr = get_object_or_404(LeaveRequest, pk=pk)
     if not (request.user.is_director or lr.employee_id == request.user.id):
         raise PermissionDenied('You do not have permission to view this attachment.')
-    if not lr.attachment or not os.path.exists(lr.attachment.path):
-        raise Http404('Attachment not found.')
-    return FileResponse(open(lr.attachment.path, 'rb'), as_attachment=True, filename=os.path.basename(lr.attachment.name))
+    return file_response(lr.attachment, 'Attachment not found.')

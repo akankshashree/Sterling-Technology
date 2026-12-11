@@ -177,3 +177,19 @@ def csv_import_view(request):
     return render(request, 'core/csv_import.html', {
         'page_title': 'Data Import (CSV)',
     })
+
+
+def health_view(request):
+    """
+    Public health check for uptime monitors. Reports only "ok" or "down":
+    no versions, settings or data. It confirms the database answers.
+    """
+    from django.db import connection
+    from django.http import JsonResponse
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1')
+            cursor.fetchone()
+    except Exception:
+        return JsonResponse({'status': 'down'}, status=503)
+    return JsonResponse({'status': 'ok'})

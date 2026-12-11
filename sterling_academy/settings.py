@@ -273,9 +273,17 @@ STATICFILES_DIRS = [
 
 # Django 4.2+ style. CompressedStaticFilesStorage (not the Manifest variant)
 # so a missing file never crashes a page render with a 500.
+# Uploads live in the database (survive Render restarts and deploys, and are
+# covered by database backups). Set FILE_STORAGE=disk only for local experiments.
+_DEFAULT_FILE_BACKEND = (
+    "django.core.files.storage.FileSystemStorage"
+    if os.environ.get("FILE_STORAGE", "database").lower() == "disk"
+    else "core.storage.DatabaseStorage"
+)
+
 STORAGES = {
     "default": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "BACKEND": _DEFAULT_FILE_BACKEND,
     },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
@@ -334,6 +342,39 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     "DEFAULT_FROM_EMAIL",
     "Sterling AI Academy <noreply@sterlingai.in>"
 )
+
+# --------------------------------------------------
+# ERROR ALERTS
+# --------------------------------------------------
+# Set ERROR_ALERT_EMAILS (comma separated) on Render to get an email whenever
+# the site hits a server error. At most 10 per hour, and no request data is
+# included. With nothing set, nothing is sent.
+ERROR_ALERT_EMAILS = [
+    e.strip() for e in os.environ.get("ERROR_ALERT_EMAILS", "").split(",") if e.strip()
+]
+ADMINS = [("Sterling Admin", e) for e in ERROR_ALERT_EMAILS]
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+EMAIL_SUBJECT_PREFIX = "[Sterling AI Academy] "
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {
+        "throttle": {"()": "core.logging_utils.ThrottleFilter", "limit": 10, "window": 3600},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler"},
+        "alert": {
+            "class": "core.logging_utils.SafeAdminEmailHandler",
+            "level": "ERROR",
+            "filters": ["throttle"],
+        },
+    },
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {
+        "django.request": {"handlers": ["console", "alert"], "level": "ERROR", "propagate": False},
+    },
+}
 
 
 # --------------------------------------------------

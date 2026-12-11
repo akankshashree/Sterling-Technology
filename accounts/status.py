@@ -10,6 +10,7 @@ from django.contrib import messages
 from django.core.cache import cache
 from django.core.mail import EmailMessage
 from django.db import connection
+from django.db.models import Count, Sum
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
@@ -58,6 +59,14 @@ def collect_status(request):
     if not request.user.totp_enabled:
         problems.append(('warning', 'Your own account has no two-factor yet (menu, Two-Factor Security).'))
 
+    from core.models import StoredFile
+    stored = StoredFile.objects.aggregate(n=Count('id'), total=Sum('size'))
+    stored_mb = (stored['total'] or 0) / (1024 * 1024)
+    if stored_mb > 350:
+        problems.append(('warning', f'Uploaded files take {stored_mb:.0f} MB of the 512 MB free database. Move files to cloud storage soon.'))
+    if not getattr(settings, 'ERROR_ALERT_EMAILS', []):
+        problems.append(('warning', 'No error alert emails are set. Add ERROR_ALERT_EMAILS on Render to be told when the site breaks.'))
+
     xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
     rows = [
         ('Email sending', [
@@ -80,6 +89,8 @@ def collect_status(request):
             ('TRUSTED_PROXY_COUNT', settings.TRUSTED_PROXY_COUNT),
         ]),
         ('Server', [
+            ('Uploaded files stored', f"{stored['n']} file(s), {stored_mb:.1f} MB"),
+            ('Error alerts sent to', ', '.join(settings.ERROR_ALERT_EMAILS) or 'nobody (not set)'),
             ('DEBUG', 'ON (bad on a live site)' if settings.DEBUG else 'Off'),
             ('Database engine', connection.vendor),
         ]),

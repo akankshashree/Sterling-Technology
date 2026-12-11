@@ -16,6 +16,7 @@ from accounts.models import Notification
 from accounts.permissions import director_required
 from accounts.services import log_audit, notify_user
 from core.excel_utils import build_excel_buffer
+from core.files import file_response
 from core.formatting import format_inr
 from core.pdf_utils import build_pdf_response_buffer, styled_data_table
 from finance.forms import ExpenseForm, IncomeEntryForm, PayslipEditForm, SalaryStructureForm
@@ -110,9 +111,7 @@ def expense_list_view(request):
 @director_required
 def expense_bill_download_view(request, pk):
     exp = get_object_or_404(Expense, pk=pk)
-    if not exp.bill or not os.path.exists(exp.bill.path):
-        raise Http404('Bill file not found.')
-    return FileResponse(open(exp.bill.path, 'rb'), as_attachment=True, filename=os.path.basename(exp.bill.name))
+    return file_response(exp.bill, 'Bill file not found.')
 
 
 @director_required
