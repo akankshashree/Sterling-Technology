@@ -1,6 +1,6 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
-from accounts import views
+from accounts import status, views
 
 app_name = 'accounts'
 
@@ -39,6 +39,7 @@ urlpatterns = [
     path('users/create/', views.account_create_view, name='account_create'),
     path('users/<int:pk>/toggle-active/', views.account_toggle_active_view, name='account_toggle_active'),
     path('users/<int:pk>/reset-password/', views.account_reset_password_view, name='account_reset_password'),
+    path('system-status/', status.system_status_view, name='system_status'),
     path('login-history/', views.login_history_view, name='login_history'),
     path('audit-log/', views.audit_log_view, name='audit_log'),
     path('notifications/', views.notifications_view, name='notifications'),

@@ -139,6 +139,9 @@
             <a href="{% url 'accounts:audit_log' %}" class="sidebar-link {% if app_name == 'accounts' and url_name == 'audit_log' %}active{% endif %}">
                 <i class="bi bi-journal-text"></i><span>Audit Log</span>
             </a>
+            <a href="{% url 'accounts:system_status' %}" class="sidebar-link {% if app_name == 'accounts' and url_name == 'system_status' %}active{% endif %}">
+                <i class="bi bi-activity"></i><span>System Status</span>
+            </a>
             {% endif %}
             {% endwith %}
         </nav>
