@@ -5,13 +5,13 @@ from accounts.models import AuditLog, LoginHistory, Notification, User
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
-    list_display = ('email', 'full_name', 'phone', 'role', 'is_trainer', 'is_active')
+    list_display = ('email', 'full_name', 'phone', 'role', 'is_trainer', 'is_active', 'email_verified', 'totp_enabled')
     list_filter = ('role', 'is_trainer', 'is_active')
     search_fields = ('email', 'full_name', 'phone')
     ordering = ('full_name',)
     fieldsets = (
         (None, {'fields': ('email', 'phone', 'password')}),
-        ('Profile & Role', {'fields': ('full_name', 'role', 'is_trainer', 'must_change_password')}),
+        ('Profile & Role', {'fields': ('full_name', 'role', 'is_trainer', 'must_change_password', 'email_verified')}),
         ('Permissions', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Dates', {'fields': ('last_login', 'date_joined')}),
     )

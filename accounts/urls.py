@@ -10,16 +10,7 @@ urlpatterns = [
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
     path('password/change/', views.change_password_view, name='change_password'),
-    path(
-        'password/reset/',
-        auth_views.PasswordResetView.as_view(
-            template_name='accounts/password_reset_form.html',
-            email_template_name='accounts/password_reset_email.txt',
-            subject_template_name='accounts/password_reset_subject.txt',
-            success_url=reverse_lazy('accounts:password_reset_done'),
-        ),
-        name='password_reset',
-    ),
+    path('password/reset/', views.ThrottledPasswordResetView.as_view(), name='password_reset'),
     path(
         'password/reset/done/',
         auth_views.PasswordResetDoneView.as_view(
@@ -29,10 +20,7 @@ urlpatterns = [
     ),
     path(
         'password/reset/<uidb64>/<token>/',
-        auth_views.PasswordResetConfirmView.as_view(
-            template_name='accounts/password_reset_confirm.html',
-            success_url=reverse_lazy('accounts:password_reset_complete'),
-        ),
+        views.VerifyingPasswordResetConfirmView.as_view(),
         name='password_reset_confirm',
     ),
     path(
@@ -42,6 +30,11 @@ urlpatterns = [
         ),
         name='password_reset_complete',
     ),
+    path('verify-email/', views.verify_email_view, name='verify_email'),
+    path('verify-email/resend/', views.verify_email_resend_view, name='verify_email_resend'),
+    path('two-factor/', views.two_factor_setup_view, name='two_factor_setup'),
+    path('two-factor/verify/', views.two_factor_verify_view, name='two_factor_verify'),
+    path('users/<int:pk>/reset-2fa/', views.account_reset_2fa_view, name='account_reset_2fa'),
     path('users/', views.account_list_view, name='account_list'),
     path('users/create/', views.account_create_view, name='account_create'),
     path('users/<int:pk>/toggle-active/', views.account_toggle_active_view, name='account_toggle_active'),

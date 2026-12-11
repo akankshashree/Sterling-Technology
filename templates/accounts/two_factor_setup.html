@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h5><i class="bi bi-shield-lock me-2"></i>Two-Factor Authentication</h5>
+            </div>
+            <div class="card-body-sterling">
+            {% if enabled %}
+                <div class="alert alert-success small"><i class="bi bi-check-circle-fill me-1"></i>
+                    Two-factor authentication is <strong>on</strong>. You have {{ codes_left }} unused recovery code{{ codes_left|pluralize }}.</div>
+                <p class="small text-muted">To change these settings, confirm with your password and a current code from your authenticator app (or a recovery code).</p>
+                <form method="post" class="sterling-form" autocomplete="off">
+                    {% csrf_token %}
+                    <p><label for="pw">Password</label><input type="password" name="password" id="pw" required autocomplete="current-password"></p>
+                    <p><label for="cd">Authenticator code</label><input type="text" name="code" id="cd" required autocomplete="one-time-code" inputmode="numeric"></p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" name="action" value="regenerate" class="btn btn-outline-navy">Generate new recovery codes</button>
+                        <button type="submit" name="action" value="disable" class="btn btn-outline-danger" data-confirm="Turn off two-factor authentication?">Turn off two-factor</button>
+                    </div>
+                </form>
+            {% else %}
+                <p class="small text-muted mb-3">Adds a second step at sign-in: a 6-digit code from an app on your phone. Recommended for every Director.</p>
+                <ol class="small mb-3">
+                    <li>Install an authenticator app (Google Authenticator, Microsoft Authenticator or Authy).</li>
+                    <li>Scan this QR code, or type the key shown below into the app.</li>
+                    <li>Enter the 6-digit code the app shows, to confirm.</li>
+                </ol>
+                <div class="d-flex flex-wrap gap-4 align-items-center mb-3">
+                    <div class="border rounded p-2 bg-white">{{ qr_svg|safe }}</div>
+                    <div class="small">
+                        <div class="text-muted">Can't scan? Enter this key manually:</div>
+                        <code class="fs-6 user-select-all">{{ manual_key }}</code>
+                    </div>
+                </div>
+                <form method="post" class="sterling-form" autocomplete="off">
+                    {% csrf_token %}
+                    <p><label for="code">6-digit code from the app</label>
+                    <input type="text" name="code" id="code" required maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"></p>
+                    <button type="submit" class="btn btn-navy">Turn on two-factor</button>
+                </form>
+            {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

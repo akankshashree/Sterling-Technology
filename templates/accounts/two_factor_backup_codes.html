@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card-sterling">
+            <div class="card-header-sterling">
+                <h5><i class="bi bi-key me-2"></i>{% if first_time %}Two-factor is on - save your recovery codes{% else %}Your new recovery codes{% endif %}</h5>
+            </div>
+            <div class="card-body-sterling">
+                <div class="alert alert-warning small">
+                    <i class="bi bi-exclamation-triangle me-1"></i>
+                    These codes are shown <strong>only once</strong>. Each one works a single time if you lose your phone.
+                    Store them somewhere safe (a password manager or printed copy).
+                    {% if not first_time %}Your old codes no longer work.{% endif %}
+                </div>
+                <div class="row g-2 mb-3">
+                    {% for c in codes %}
+                    <div class="col-6"><code class="d-block text-center border rounded py-2 bg-light fs-6 user-select-all">{{ c }}</code></div>
+                    {% endfor %}
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-navy" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print</button>
+                    <a href="{% url 'core:dashboard' %}" class="btn btn-navy">I have saved them - continue</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

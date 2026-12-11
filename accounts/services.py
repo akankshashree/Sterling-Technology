@@ -71,7 +71,7 @@ def notify_user(recipient, title, message, link='', category=Notification.Catego
                 message=message,
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[recipient.email],
-                fail_silently=True,
+                fail_silently=False,
             )
         except Exception as exc:
             logger.warning('Failed to send email notification to %s: %s', recipient.email, exc)

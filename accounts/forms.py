@@ -1,8 +1,40 @@
+import logging
+
 from django import forms
 from django.contrib.auth import authenticate
+from django.contrib.auth.forms import PasswordResetForm
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import PermissionDenied
 from accounts.models import User
+
+logger = logging.getLogger(__name__)
+
+
+class SafePasswordResetForm(PasswordResetForm):
+    """
+    Same as Django's form, but a mail-provider failure is logged instead of
+    crashing the page. (It also means the page looks identical whether or
+    not the address exists, so accounts cannot be discovered.)
+    """
+
+    def send_mail(self, *args, **kwargs):
+        try:
+            super().send_mail(*args, **kwargs)
+        except Exception:
+            logger.exception('Password reset email could not be sent')
+
+
+class CodeForm(forms.Form):
+    code = forms.CharField(
+        max_length=20,
+        label='Code',
+        widget=forms.TextInput(attrs={
+            'autocomplete': 'one-time-code',
+            'inputmode': 'numeric',
+            'autofocus': True,
+            'placeholder': '123456',
+        }),
+    )
 
 
 class LoginForm(forms.Form):

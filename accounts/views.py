@@ -1,5 +1,10 @@
+import logging
+
+from axes.utils import reset as axes_reset
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import views as auth_views
+from django.core.cache import cache
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
@@ -8,14 +13,20 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.core.paginator import Paginator
 from django.db.models import Q
+from django.utils import timezone
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse_lazy
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from accounts.forms import AccountCreateForm, DirectorResetPasswordForm, LoginForm
+from accounts import otp as otp_service
+from accounts import twofactor
+from accounts.forms import AccountCreateForm, CodeForm, DirectorResetPasswordForm, LoginForm, SafePasswordResetForm
 from accounts.models import AuditLog, LoginHistory, Notification, User
 from accounts.permissions import director_required
-from accounts.services import get_client_ip, log_audit
+from accounts.services import get_client_ip, log_audit, notify_user
+
+logger = logging.getLogger(__name__)
 
 
 def _safe_redirect_target(request, url):
@@ -139,6 +150,7 @@ def login_view(request):
         if form.is_valid():
             user = form.get_user()
             login(request, user)
+            request.session.pop('2fa_passed', None)  # every sign-in must pass 2FA again
             LoginHistory.objects.create(
                 user=user,
                 identifier=identifier,
@@ -352,3 +364,219 @@ def notifications_mark_all_read_view(request):
     Notification.objects.filter(recipient=request.user, is_read=False).update(is_read=True)
     messages.success(request, 'All notifications marked as read.')
     return redirect('accounts:notifications')
+
+
+# ======================================================================
+# Password reset (email link)
+# ======================================================================
+
+def _throttled(key, limit, window=3600):
+    """True once `key` has been used more than `limit` times within `window` seconds."""
+    cache.add(key, 0, window)
+    try:
+        count = cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, window)
+        count = 1
+    return count > limit
+
+
+class ThrottledPasswordResetView(auth_views.PasswordResetView):
+    """
+    Password-reset request page with a rate limit, so nobody can use it to
+    flood a mailbox or burn the daily email allowance. When the limit is hit
+    the page behaves exactly as normal (it never reveals anything).
+    """
+
+    template_name = 'accounts/password_reset_form.html'
+    email_template_name = 'accounts/password_reset_email.txt'
+    subject_template_name = 'accounts/password_reset_subject.txt'
+    success_url = reverse_lazy('accounts:password_reset_done')
+    form_class = SafePasswordResetForm
+
+    def form_valid(self, form):
+        email = form.cleaned_data['email'].strip().lower()
+        ip = get_client_ip(self.request) or 'unknown'
+        if _throttled(f'pwreset-email:{email}', 3) or _throttled(f'pwreset-ip:{ip}', 10):
+            return redirect(self.get_success_url())
+        return super().form_valid(form)
+
+
+class VerifyingPasswordResetConfirmView(auth_views.PasswordResetConfirmView):
+    """
+    Finishing a reset proves the person controls the mailbox, so it also
+    marks the email verified and lifts any sign-in lockout on the account.
+    """
+
+    template_name = 'accounts/password_reset_confirm.html'
+    success_url = reverse_lazy('accounts:password_reset_complete')
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        user = self.user
+        fields = ['must_change_password']
+        user.must_change_password = False
+        if not user.email_verified:
+            user.email_verified = True
+            user.email_verified_at = timezone.now()
+            fields += ['email_verified', 'email_verified_at']
+        user.save(update_fields=fields)
+        for identifier in filter(None, (user.email.lower(), user.phone)):
+            axes_reset(username=identifier)
+        log_audit(user, 'PASSWORD_RESET_BY_EMAIL', 'User', user.pk,
+                  f'{user.full_name} reset their password using an emailed link.', request=self.request)
+        return response
+
+
+# ======================================================================
+# Email verification (6-digit code)
+# ======================================================================
+
+@login_required
+def verify_email_view(request):
+    user = request.user
+    if user.email_verified:
+        return redirect('core:dashboard')
+
+    if request.method == 'POST':
+        ok, message = otp_service.verify_email_otp(user, request.POST.get('code'))
+        if ok:
+            log_audit(user, 'EMAIL_VERIFIED', 'User', user.pk, f'{user.full_name} verified their email address.', request=request)
+            messages.success(request, message)
+            return redirect('core:dashboard')
+        messages.error(request, message)
+    elif otp_service.active_otp(user) is None:
+        # First visit (or the old code expired): send a code automatically.
+        if otp_service.issue_email_otp(user) == otp_service.FAILED:
+            messages.error(request, 'We could not send the email right now. Please try again in a minute, or ask your Director for help.')
+
+    return render(request, 'accounts/verify_email.html', {
+        'masked_email': otp_service.mask_email(user.email),
+        'page_title': 'Verify Your Email',
+    })
+
+
+@login_required
+@require_POST
+def verify_email_resend_view(request):
+    result = otp_service.issue_email_otp(request.user)
+    if result == otp_service.SENT:
+        messages.success(request, 'A new code has been sent.')
+    elif result == otp_service.COOLDOWN:
+        messages.info(request, 'Please wait a minute before asking for another code.')
+    else:
+        messages.error(request, 'We could not send the email right now. Please try again shortly.')
+    return redirect('accounts:verify_email')
+
+
+# ======================================================================
+# Two-factor authentication (authenticator app)
+# ======================================================================
+
+@login_required
+def two_factor_verify_view(request):
+    """Second step of sign-in for users who enabled 2FA."""
+    user = request.user
+    next_url = _safe_redirect_target(request, request.GET.get('next') or request.POST.get('next')) or ''
+    if not user.totp_enabled or request.session.get('2fa_passed'):
+        return redirect(next_url or 'core:dashboard')
+
+    form = CodeForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        ok, result = twofactor.verify_login_code(user, form.cleaned_data['code'])
+        if ok:
+            request.session['2fa_passed'] = True
+            if result == 'backup':
+                left = len(user.backup_codes)
+                messages.warning(request, f'You signed in with a recovery code. {left} left - consider generating new ones.')
+                log_audit(user, 'TWO_FACTOR_BACKUP_USED', 'User', user.pk, f'{user.full_name} used a recovery code.', request=request)
+            return redirect(next_url or 'core:dashboard')
+        log_audit(user, 'TWO_FACTOR_FAILED', 'User', user.pk, f'Incorrect two-factor code for {user.full_name}.', request=request)
+        messages.error(request, result)
+
+    return render(request, 'accounts/two_factor_verify.html', {'form': form, 'next': next_url, 'page_title': 'Two-Factor Verification'})
+
+
+@login_required
+def two_factor_setup_view(request):
+    """Turn 2FA on (QR code) or, when already on, manage it."""
+    user = request.user
+
+    # ---- already enabled: manage page ----
+    if user.totp_enabled:
+        if request.method == 'POST':
+            action = request.POST.get('action')
+            password_ok = user.check_password(request.POST.get('password', ''))
+            if not password_ok:
+                messages.error(request, 'Your password is not correct.')
+            else:
+                ok, result = twofactor.verify_login_code(user, request.POST.get('code', ''))
+                if not ok:
+                    messages.error(request, result)
+                elif action == 'disable':
+                    twofactor.disable_two_factor(user)
+                    request.session.pop('2fa_passed', None)
+                    log_audit(user, 'TWO_FACTOR_DISABLED', 'User', user.pk, f'{user.full_name} turned off two-factor authentication.', request=request)
+                    messages.success(request, 'Two-factor authentication is now off.')
+                    return redirect('accounts:two_factor_setup')
+                elif action == 'regenerate':
+                    plain, hashed = twofactor.generate_backup_codes()
+                    user.backup_codes = hashed
+                    user.save(update_fields=['backup_codes'])
+                    log_audit(user, 'TWO_FACTOR_CODES_REGENERATED', 'User', user.pk, f'{user.full_name} generated new recovery codes.', request=request)
+                    return render(request, 'accounts/two_factor_backup_codes.html', {'codes': plain, 'page_title': 'Recovery Codes'})
+        return render(request, 'accounts/two_factor_setup.html', {
+            'enabled': True,
+            'codes_left': len(user.backup_codes or []),
+            'page_title': 'Two-Factor Authentication',
+        })
+
+    # ---- not enabled yet: enrol ----
+    secret = request.session.get('pending_totp_secret')
+    if request.method == 'POST' and secret:
+        step = twofactor.check_code(secret, request.POST.get('code', ''))
+        if step:
+            plain, hashed = twofactor.generate_backup_codes()
+            user.totp_secret = twofactor.encrypt_text(secret)
+            user.totp_enabled = True
+            user.totp_last_step = step
+            user.totp_failures = 0
+            user.backup_codes = hashed
+            user.save(update_fields=['totp_secret', 'totp_enabled', 'totp_last_step', 'totp_failures', 'backup_codes'])
+            request.session.pop('pending_totp_secret', None)
+            request.session['2fa_passed'] = True
+            log_audit(user, 'TWO_FACTOR_ENABLED', 'User', user.pk, f'{user.full_name} turned on two-factor authentication.', request=request)
+            return render(request, 'accounts/two_factor_backup_codes.html', {'codes': plain, 'first_time': True, 'page_title': 'Recovery Codes'})
+        messages.error(request, 'That code was not correct. Check your phone clock is automatic and try the newest code.')
+
+    if not secret:
+        secret = twofactor.new_secret()
+        request.session['pending_totp_secret'] = secret
+    uri = twofactor.provisioning_uri(user, secret)
+    return render(request, 'accounts/two_factor_setup.html', {
+        'enabled': False,
+        'qr_svg': twofactor.qr_svg(uri),
+        'manual_key': ' '.join(secret[i:i + 4] for i in range(0, len(secret), 4)),
+        'page_title': 'Two-Factor Authentication',
+    })
+
+
+@director_required
+@require_POST
+def account_reset_2fa_view(request, pk):
+    """A Director clears 2FA for someone who lost their phone and recovery codes."""
+    target = get_object_or_404(User, pk=pk)
+    if target.pk == request.user.pk:
+        messages.error(request, 'Use the Two-Factor page to change your own settings.')
+        return redirect('accounts:account_list')
+    if target.totp_enabled:
+        twofactor.disable_two_factor(target)
+        log_audit(request.user, 'TWO_FACTOR_RESET_BY_DIRECTOR', 'User', target.pk,
+                  f'Director reset two-factor authentication for {target.full_name}.', request=request)
+        notify_user(target, 'Two-factor authentication was reset',
+                    'A Director reset your two-factor authentication. You can turn it on again from your account menu.',
+                    category='GENERAL')
+        messages.success(request, f'Two-factor authentication cleared for {target.full_name}.')
+    else:
+        messages.info(request, f'{target.full_name} does not have two-factor authentication turned on.')
+    return redirect('accounts:account_list')

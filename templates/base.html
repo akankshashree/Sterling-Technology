@@ -218,6 +218,7 @@
                         </li>
                         <li><a class="dropdown-item" href="{% url 'employees:my_profile' %}"><i class="bi bi-person me-2"></i>My Profile</a></li>
                         <li><a class="dropdown-item" href="{% url 'accounts:change_password' %}"><i class="bi bi-key me-2"></i>Change Password</a></li>
+                        <li><a class="dropdown-item" href="{% url 'accounts:two_factor_setup' %}"><i class="bi bi-shield-lock me-2"></i>Two-Factor Security</a></li>
                         <li><a class="dropdown-item" href="{% url 'accounts:notifications' %}"><i class="bi bi-bell me-2"></i>Notifications</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li>
@@ -232,6 +233,12 @@
         </header>
 
         <main class="app-content">
+            {% if not request.user.email_verified %}
+            <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2 small shadow-sm">
+                <span><i class="bi bi-envelope-exclamation me-1"></i>Your email address is not verified yet.</span>
+                <a href="{% url 'accounts:verify_email' %}" class="btn btn-sm btn-navy">Verify now</a>
+            </div>
+            {% endif %}
             {% if messages %}
             <div class="mb-3">
                 {% for message in messages %}

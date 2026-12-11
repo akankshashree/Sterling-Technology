@@ -109,8 +109,11 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Order matters: prove identity (2FA) before anything else is reachable.
+    "accounts.middleware.TwoFactorMiddleware",
     # Sends users with a temporary password to the change-password page.
     "accounts.middleware.ForcePasswordChangeMiddleware",
+    "accounts.middleware.EmailVerificationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # Must be last: returns the lockout response after too many failed logins.
@@ -295,10 +298,27 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # EMAIL CONFIGURATION
 # --------------------------------------------------
 
-EMAIL_BACKEND = os.environ.get(
-    "DJANGO_EMAIL_BACKEND",
-    "django.core.mail.backends.console.EmailBackend"
-)
+# Render's free plan blocks SMTP, so real email goes through Brevo's web API.
+# Set BREVO_API_KEY on Render to turn it on. Without it, emails are only
+# printed to the log (fine for local development).
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
+
+if BREVO_API_KEY:
+    INSTALLED_APPS.append("anymail")
+    ANYMAIL = {
+        "BREVO_API_KEY": BREVO_API_KEY,
+        # (connect, read) seconds. Keep well under gunicorn's 30s worker timeout.
+        "REQUESTS_TIMEOUT": (5, int(os.environ.get("EMAIL_TIMEOUT", "10"))),
+    }
+    EMAIL_BACKEND = "anymail.backends.brevo.EmailBackend"
+else:
+    EMAIL_BACKEND = os.environ.get(
+        "DJANGO_EMAIL_BACKEND",
+        "django.core.mail.backends.console.EmailBackend"
+    )
+
+# Never let a slow mail server hang a web request.
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "10"))
 
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
@@ -314,6 +334,25 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     "DEFAULT_FROM_EMAIL",
     "Sterling AI Academy <noreply@sterlingai.in>"
 )
+
+
+# --------------------------------------------------
+# VERIFICATION AND TWO-FACTOR POLICY
+# --------------------------------------------------
+# Turn REQUIRE_EMAIL_VERIFICATION on only AFTER BREVO_API_KEY works, or
+# nobody will be able to receive a code. The Django admin stays reachable.
+REQUIRE_EMAIL_VERIFICATION = (
+    os.environ.get("REQUIRE_EMAIL_VERIFICATION", "False").lower() == "true"
+)
+# Force every Director to enrol an authenticator app at next sign-in.
+REQUIRE_DIRECTOR_2FA = (
+    os.environ.get("REQUIRE_DIRECTOR_2FA", "False").lower() == "true"
+)
+# Key used to encrypt stored 2FA secrets. If unset it is derived from
+# DJANGO_SECRET_KEY (so rotating that key would invalidate all 2FA setups).
+# Generate one with:
+#   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+FIELD_ENCRYPTION_KEY = os.environ.get("FIELD_ENCRYPTION_KEY", "")
 
 
 # --------------------------------------------------

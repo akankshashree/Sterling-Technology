@@ -38,7 +38,13 @@
                 {% for u in page_obj %}
                 <tr>
                     <td class="fw-semibold">{{ u.full_name }}</td>
-                    <td>{{ u.email }}</td>
+                    <td>
+                        {{ u.email }}
+                        <div class="mt-1">
+                            {% if u.email_verified %}<span class="badge badge-soft-success" title="Email verified">Verified</span>{% else %}<span class="badge badge-soft-muted" title="Email not verified yet">Unverified</span>{% endif %}
+                            {% if u.totp_enabled %}<span class="badge badge-soft-navy" title="Two-factor is on">2FA</span>{% endif %}
+                        </div>
+                    </td>
                     <td>{{ u.phone|default:"—" }}</td>
                     <td>
                         {% if u.is_director %}
@@ -62,6 +68,13 @@
                             <a href="{% url 'accounts:account_reset_password' u.pk %}" class="btn btn-sm btn-outline-secondary" title="Reset Password">
                                 <i class="bi bi-key"></i>
                             </a>
+                            {% if u.totp_enabled and u.pk != request.user.pk %}
+                            <form method="post" action="{% url 'accounts:account_reset_2fa' u.pk %}"
+                                  data-confirm="Clear two-factor authentication for {{ u.full_name }}? Use this only if they lost their phone and recovery codes.">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Reset two-factor"><i class="bi bi-phone"></i></button>
+                            </form>
+                            {% endif %}
                             {% if u.pk != request.user.pk %}
                             <form method="post" action="{% url 'accounts:account_toggle_active' u.pk %}"
                                   data-confirm="{% if u.is_active %}Deactivate{% else %}Activate{% endif %} account for {{ u.full_name }}?">

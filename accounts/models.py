@@ -50,6 +50,18 @@ class User(AbstractBaseUser, PermissionsMixin):
     must_change_password = models.BooleanField(default=False)
     date_joined = models.DateTimeField(default=timezone.now)
 
+    # --- Email verification ---
+    email_verified = models.BooleanField(default=False)
+    email_verified_at = models.DateTimeField(null=True, blank=True)
+
+    # --- Two-factor authentication (authenticator app / TOTP) ---
+    totp_enabled = models.BooleanField(default=False)
+    totp_secret = models.CharField(max_length=255, blank=True, help_text='Encrypted. Never shown.')
+    totp_last_step = models.BigIntegerField(default=0, help_text='Last accepted 30-second window (blocks code replay).')
+    totp_failures = models.PositiveSmallIntegerField(default=0)
+    totp_locked_until = models.DateTimeField(null=True, blank=True)
+    backup_codes = models.JSONField(default=list, blank=True, help_text='Hashed one-time recovery codes.')
+
     objects = UserManager()
 
     USERNAME_FIELD = 'email'
@@ -77,6 +89,23 @@ class User(AbstractBaseUser, PermissionsMixin):
         if self.is_trainer:
             return 'Trainer'
         return 'Employee'
+
+
+class EmailOTP(models.Model):
+    """One-time 6-digit code emailed to a user to prove they own the address."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='email_otps')
+    code_hash = models.CharField(max_length=64)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'EmailOTP for {self.user_id} @ {self.created_at:%d-%m-%Y %H:%M}'
 
 
 class LoginHistory(models.Model):
