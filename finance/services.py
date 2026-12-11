@@ -4,6 +4,7 @@ Payroll generation and Profit & Loss calculation services (FIN-06, FIN-08).
 import calendar
 from datetime import date, timedelta
 from decimal import Decimal
+from django.db import transaction
 from django.db.models import Sum
 
 from attendance.models import AttendanceRecord
@@ -56,11 +57,18 @@ def generate_draft_salary_run(year, month, created_by):
     """
     Create or refresh a DRAFT SalaryRun for (year, month) from attendance & approved unpaid leave.
     """
+    with transaction.atomic():
+        return _generate_draft_salary_run(year, month, created_by)
+
+
+def _generate_draft_salary_run(year, month, created_by):
     run, created = SalaryRun.objects.get_or_create(
         year=year,
         month=month,
         defaults={'created_by': created_by, 'status': SalaryRun.Status.DRAFT},
     )
+    # Lock the run: a refresh must never overwrite a run that is being finalised.
+    run = SalaryRun.objects.select_for_update().get(pk=run.pk)
     if run.status != SalaryRun.Status.DRAFT:
         return run, False
 

@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -69,22 +70,25 @@ def claim_approval_queue_view(request):
 @director_required
 @require_POST
 def claim_decision_view(request, pk):
-    claim = get_object_or_404(
-        ExpenseClaim.objects.select_related('employee'),
-        pk=pk,
-        status=ExpenseClaim.Status.PENDING,
-    )
     decision = request.POST.get('decision')
     comment = request.POST.get('comment', '').strip()
     if decision not in ('approve', 'reject'):
         messages.error(request, 'Invalid action.')
         return redirect('claims:approval_queue')
 
-    claim.status = ExpenseClaim.Status.APPROVED if decision == 'approve' else ExpenseClaim.Status.REJECTED
-    claim.reviewed_by = request.user
-    claim.review_comment = comment
-    claim.reviewed_at = timezone.now()
-    claim.save()
+    with transaction.atomic():
+        claim = get_object_or_404(
+            ExpenseClaim.objects.select_for_update(of=('self',)).select_related('employee'),
+            pk=pk,
+        )
+        if claim.status != ExpenseClaim.Status.PENDING:
+            messages.info(request, 'This claim was already decided.')
+            return redirect('claims:approval_queue')
+        claim.status = ExpenseClaim.Status.APPROVED if decision == 'approve' else ExpenseClaim.Status.REJECTED
+        claim.reviewed_by = request.user
+        claim.review_comment = comment
+        claim.reviewed_at = timezone.now()
+        claim.save()
 
     log_audit(
         request.user,
@@ -110,14 +114,18 @@ def claim_decision_view(request, pk):
 @director_required
 @require_POST
 def claim_reimburse_view(request, pk):
-    claim = get_object_or_404(
-        ExpenseClaim.objects.select_related('employee'),
-        pk=pk,
-        status=ExpenseClaim.Status.APPROVED,
-    )
-    claim.reimbursement_status = ExpenseClaim.ReimbursementStatus.REIMBURSED
-    claim.reimbursed_at = timezone.now()
-    claim.save(update_fields=['reimbursement_status', 'reimbursed_at'])
+    with transaction.atomic():
+        claim = get_object_or_404(
+            ExpenseClaim.objects.select_for_update(of=('self',)).select_related('employee'),
+            pk=pk,
+            status=ExpenseClaim.Status.APPROVED,
+        )
+        if claim.reimbursement_status == ExpenseClaim.ReimbursementStatus.REIMBURSED:
+            messages.info(request, 'This claim was already marked as reimbursed.')
+            return redirect('claims:approval_queue')
+        claim.reimbursement_status = ExpenseClaim.ReimbursementStatus.REIMBURSED
+        claim.reimbursed_at = timezone.now()
+        claim.save(update_fields=['reimbursement_status', 'reimbursed_at'])
     log_audit(
         request.user,
         'CLAIM_REIMBURSED',

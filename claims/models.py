@@ -16,7 +16,7 @@ class ExpenseClaim(models.Model):
         UNPAID = 'UNPAID', 'Not Reimbursed'
         REIMBURSED = 'REIMBURSED', 'Reimbursed'
 
-    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='expense_claims')
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='expense_claims')
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     claim_date = models.DateField(default=timezone.localdate, db_index=True)
     purpose = models.CharField(max_length=255)
@@ -50,6 +50,9 @@ class ExpenseClaim(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name='expense_claim_amount_positive'),
+        ]
 
     def __str__(self):
         return f'{self.employee.full_name} — ₹{self.amount} ({self.status})'

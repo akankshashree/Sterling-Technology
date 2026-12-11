@@ -11,7 +11,7 @@ class AttendanceRecord(models.Model):
         HALF_DAY = 'HALF_DAY', 'Half Day'
         ABSENT = 'ABSENT', 'Absent'
 
-    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='attendance_records')
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='attendance_records')
     date = models.DateField(default=timezone.localdate, db_index=True)
     check_in = models.DateTimeField(null=True, blank=True)
     check_out = models.DateTimeField(null=True, blank=True)
@@ -24,6 +24,12 @@ class AttendanceRecord(models.Model):
     class Meta:
         unique_together = ('employee', 'date')
         ordering = ['-date', 'employee__full_name']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(check_in__isnull=True) | models.Q(check_out__isnull=True) | models.Q(check_out__gte=models.F('check_in')),
+                name='attendance_checkout_not_before_checkin',
+            ),
+        ]
 
     def __str__(self):
         return f'{self.employee.full_name} — {self.date:%d-%m-%Y}'
@@ -44,7 +50,7 @@ class AttendanceCorrectionRequest(models.Model):
         APPROVED = 'APPROVED', 'Approved'
         REJECTED = 'REJECTED', 'Rejected'
 
-    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='attendance_corrections')
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='attendance_corrections')
     date = models.DateField(db_index=True)
     requested_check_in = models.TimeField()
     requested_check_out = models.TimeField(null=True, blank=True)

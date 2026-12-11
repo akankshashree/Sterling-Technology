@@ -1,5 +1,6 @@
 from decimal import Decimal
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 from core.validators import validate_upload_file
@@ -30,6 +31,9 @@ class IncomeEntry(models.Model):
     class Meta:
         ordering = ['-entry_date', '-created_at']
         verbose_name_plural = 'Income entries'
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name='income_amount_positive'),
+        ]
 
     def __str__(self):
         return f'{self.school.name} — {self.course.code} (₹{self.amount})'
@@ -62,6 +66,9 @@ class Expense(models.Model):
 
     class Meta:
         ordering = ['-expense_date', '-created_at']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name='expense_amount_positive'),
+        ]
 
     def __str__(self):
         return f'{self.get_category_display()} — ₹{self.amount} ({self.expense_date:%d-%m-%Y})'
@@ -72,7 +79,7 @@ class SalaryStructure(models.Model):
 
     employee = models.OneToOneField(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='salary_structure',
     )
     basic_salary = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
@@ -86,6 +93,16 @@ class SalaryStructure(models.Model):
 
     class Meta:
         ordering = ['employee__full_name']
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(basic_salary__gte=0) & models.Q(hra__gte=0) & models.Q(travel_allowance__gte=0)
+                    & models.Q(other_allowances__gte=0) & models.Q(pf_deduction__gte=0)
+                    & models.Q(professional_tax__gte=0) & models.Q(other_deductions__gte=0)
+                ),
+                name='salary_structure_amounts_not_negative',
+            ),
+        ]
 
     def __str__(self):
         return f'Salary Structure — {self.employee.full_name}'
@@ -122,6 +139,9 @@ class SalaryRun(models.Model):
     class Meta:
         unique_together = ('year', 'month')
         ordering = ['-year', '-month']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(month__gte=1, month__lte=12), name='salary_run_month_valid'),
+        ]
 
     def __str__(self):
         return f'Salary Run {self.month:02d}-{self.year} ({self.get_status_display()})'
@@ -134,8 +154,8 @@ class SalaryRun(models.Model):
 class Payslip(models.Model):
     """FIN-06 / FIN-07 / Q4: Employee monthly payslip."""
 
-    salary_run = models.ForeignKey(SalaryRun, on_delete=models.CASCADE, related_name='payslips')
-    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='payslips')
+    salary_run = models.ForeignKey(SalaryRun, on_delete=models.PROTECT, related_name='payslips')
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='payslips')
     working_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal('26.0'))
     present_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal('0.0'))
     unpaid_leave_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal('0.0'))
@@ -159,9 +179,31 @@ class Payslip(models.Model):
     class Meta:
         unique_together = ('salary_run', 'employee')
         ordering = ['employee__full_name']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(net_pay__gte=0), name='payslip_net_pay_not_negative'),
+        ]
 
     def __str__(self):
         return f'Payslip {self.employee.full_name} ({self.salary_run.month:02d}-{self.salary_run.year})'
+
+    def _stored_status(self):
+        if not self.pk:
+            return None
+        return Payslip.objects.filter(pk=self.pk).values_list('status', flat=True).first()
+
+    def save(self, *args, **kwargs):
+        # A finalised or paid payslip is a legal record: it cannot be edited through the app.
+        # (Moving a whole run to Finalised or Paid uses a bulk update and is not affected.)
+        stored = self._stored_status()
+        if stored and stored != SalaryRun.Status.DRAFT:
+            raise ValidationError('This payslip is finalised and can no longer be changed.')
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        stored = self._stored_status()
+        if stored and stored != SalaryRun.Status.DRAFT:
+            raise ValidationError('A finalised payslip cannot be deleted.')
+        return super().delete(*args, **kwargs)
 
     def recalculate(self):
         self.gross_earnings = (self.basic_salary + self.allowances).quantize(Decimal('0.01'))

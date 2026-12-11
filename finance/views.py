@@ -234,8 +234,11 @@ def payslip_edit_view(request, pk):
 @director_required
 @require_POST
 def salary_run_finalise_view(request, pk):
-    run = get_object_or_404(SalaryRun, pk=pk, status=SalaryRun.Status.DRAFT)
     with transaction.atomic():
+        run = get_object_or_404(SalaryRun.objects.select_for_update(), pk=pk)
+        if run.status != SalaryRun.Status.DRAFT:
+            messages.info(request, 'This salary run was already finalised.')
+            return redirect('finance:salary_run_detail', pk=run.pk)
         run.status = SalaryRun.Status.FINALISED
         run.finalised_at = timezone.now()
         run.save(update_fields=['status', 'finalised_at'])
@@ -265,8 +268,11 @@ def salary_run_finalise_view(request, pk):
 @director_required
 @require_POST
 def salary_run_mark_paid_view(request, pk):
-    run = get_object_or_404(SalaryRun, pk=pk, status=SalaryRun.Status.FINALISED)
     with transaction.atomic():
+        run = get_object_or_404(SalaryRun.objects.select_for_update(), pk=pk)
+        if run.status != SalaryRun.Status.FINALISED:
+            messages.info(request, 'This salary run was already marked as paid.')
+            return redirect('finance:salary_run_detail', pk=run.pk)
         run.status = SalaryRun.Status.PAID
         run.paid_at = timezone.now()
         run.save(update_fields=['status', 'paid_at'])

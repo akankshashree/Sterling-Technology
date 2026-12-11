@@ -41,7 +41,7 @@ class Holiday(models.Model):
 class LeaveBalance(models.Model):
     """LEV-02 / LEV-09: Per-employee, per-year, per-type leave balance."""
 
-    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='leave_balances')
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='leave_balances')
     leave_type = models.ForeignKey(LeaveType, on_delete=models.CASCADE, related_name='balances')
     year = models.PositiveIntegerField(db_index=True)
     allocated_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal('0.0'))
@@ -50,6 +50,10 @@ class LeaveBalance(models.Model):
     class Meta:
         unique_together = ('employee', 'leave_type', 'year')
         ordering = ['-year', 'leave_type__name']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(allocated_days__gte=0), name='leave_balance_allocated_not_negative'),
+            models.CheckConstraint(condition=models.Q(used_days__gte=0), name='leave_balance_used_not_negative'),
+        ]
 
     def __str__(self):
         return f'{self.employee.full_name} — {self.leave_type.code} {self.year}: {self.remaining_days}/{self.allocated_days}'
@@ -72,7 +76,7 @@ class LeaveRequest(models.Model):
         FIRST_HALF = 'FIRST_HALF', 'First Half'
         SECOND_HALF = 'SECOND_HALF', 'Second Half'
 
-    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='leave_requests')
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='leave_requests')
     leave_type = models.ForeignKey(LeaveType, on_delete=models.PROTECT, related_name='requests')
     from_date = models.DateField(db_index=True)
     to_date = models.DateField(db_index=True)
@@ -104,6 +108,10 @@ class LeaveRequest(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(from_date__lte=models.F('to_date')), name='leave_request_dates_in_order'),
+            models.CheckConstraint(condition=models.Q(total_days__gt=0), name='leave_request_days_positive'),
+        ]
 
     def __str__(self):
         return f'{self.employee.full_name} ({self.leave_type.code} {self.from_date:%d-%m-%Y})'

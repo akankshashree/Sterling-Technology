@@ -34,6 +34,10 @@ class Course(models.Model):
 
     class Meta:
         ordering = ['name']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(fee_amount__gte=0), name='course_fee_not_negative'),
+            models.CheckConstraint(condition=models.Q(duration_hours__gt=0), name='course_duration_positive'),
+        ]
 
     def __str__(self):
         return f'{self.name} ({self.code})'
@@ -73,6 +77,9 @@ class TrainingSession(models.Model):
 
     class Meta:
         ordering = ['date', 'start_time']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(start_time__lt=models.F('end_time')), name='session_ends_after_start'),
+        ]
 
     def __str__(self):
         target = self.school.name if self.school else self.get_location_type_display()
@@ -91,7 +98,7 @@ class SessionAssignment(models.Model):
     session = models.ForeignKey(TrainingSession, on_delete=models.CASCADE, related_name='assignments')
     trainer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='session_assignments',
     )
     is_substitute = models.BooleanField(default=False)

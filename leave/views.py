@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -91,12 +91,15 @@ def my_leaves_view(request):
 @login_required
 @require_POST
 def cancel_leave_view(request, pk):
-    leave_req = get_object_or_404(LeaveRequest, pk=pk, employee=request.user)
-    if leave_req.status != LeaveRequest.Status.PENDING:
-        messages.error(request, 'Only pending leave requests can be cancelled.')
-        return redirect('leave:my_leaves')
-    leave_req.status = LeaveRequest.Status.CANCELLED
-    leave_req.save(update_fields=['status'])
+    with transaction.atomic():
+        leave_req = get_object_or_404(
+            LeaveRequest.objects.select_for_update(of=('self',)), pk=pk, employee=request.user,
+        )
+        if leave_req.status != LeaveRequest.Status.PENDING:
+            messages.error(request, 'Only pending leave requests can be cancelled.')
+            return redirect('leave:my_leaves')
+        leave_req.status = LeaveRequest.Status.CANCELLED
+        leave_req.save(update_fields=['status'])
     log_audit(
         request.user,
         'LEAVE_CANCELLED',
@@ -133,11 +136,6 @@ def leave_approval_queue_view(request):
 @director_required
 @require_POST
 def leave_decision_view(request, pk):
-    leave_req = get_object_or_404(
-        LeaveRequest.objects.select_related('employee', 'leave_type'),
-        pk=pk,
-        status=LeaveRequest.Status.PENDING,
-    )
     decision = request.POST.get('decision')
     comment = request.POST.get('comment', '').strip()
     if decision not in ('approve', 'reject'):
@@ -145,6 +143,14 @@ def leave_decision_view(request, pk):
         return redirect('leave:approval_queue')
 
     with transaction.atomic():
+        # Lock this request so a double-click or a second Director cannot decide it twice.
+        leave_req = get_object_or_404(
+            LeaveRequest.objects.select_for_update(of=('self',)).select_related('employee', 'leave_type'),
+            pk=pk,
+        )
+        if leave_req.status != LeaveRequest.Status.PENDING:
+            messages.info(request, 'This leave request was already decided.')
+            return redirect('leave:approval_queue')
         if decision == 'approve':
             leave_req.status = LeaveRequest.Status.APPROVED
             bal, _ = LeaveBalance.objects.get_or_create(
@@ -153,8 +159,8 @@ def leave_decision_view(request, pk):
                 year=leave_req.from_date.year,
                 defaults={'allocated_days': leave_req.leave_type.default_annual_quota, 'used_days': Decimal('0.0')},
             )
-            bal.used_days += leave_req.total_days
-            bal.save(update_fields=['used_days'])
+            # Add inside the database so two approvals for one person cannot overwrite each other.
+            LeaveBalance.objects.filter(pk=bal.pk).update(used_days=F('used_days') + leave_req.total_days)
         else:
             leave_req.status = LeaveRequest.Status.REJECTED
 
