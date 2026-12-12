@@ -1,13 +1,18 @@
+import json
+import re
 import uuid
 from datetime import datetime, timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, Spacer
 
@@ -168,6 +173,17 @@ def session_timetable_view(request):
     })
 
 
+def _school_map_config(request):
+    """Addresses the school map on the session form talks to (all free, no API key)."""
+    return {
+        'dataUrl': reverse('training:school_map_data'),
+        'addUrl': reverse('training:school_quick_add'),
+        'csrf': get_token(request),
+        'nominatimUrl': 'https://nominatim.openstreetmap.org/search',
+        'overpassUrl': 'https://overpass-api.de/api/interpreter',
+    }
+
+
 @trainer_or_director_required
 def session_create_view(request):
     form = TrainingSessionForm(request.POST or None)
@@ -221,6 +237,7 @@ def session_create_view(request):
     return render(request, 'training/session_form.html', {
         'form': form,
         'is_edit': False,
+        'school_map_config': _school_map_config(request),
         'page_title': 'Schedule Training Session',
     })
 
@@ -269,6 +286,7 @@ def session_edit_view(request, pk):
         'form': form,
         'session': session,
         'is_edit': True,
+        'school_map_config': _school_map_config(request),
         'page_title': f'Edit Session — {session.course.name}',
     })
 
@@ -441,3 +459,103 @@ def training_report_view(request):
         'total_sessions': qs.count(),
         'page_title': 'Training Reports',
     })
+
+
+# ----------------------------------------------------------------------------- school map
+_OSM_REF = re.compile(r'^(node|way|relation)/\d{1,15}$')
+
+
+def _school_json(school):
+    return {
+        'id': school.pk,
+        'name': school.name,
+        'address': school.address,
+        'district': school.district,
+        'lat': float(school.latitude) if school.latitude is not None else None,
+        'lng': float(school.longitude) if school.longitude is not None else None,
+        'osm_ref': school.osm_ref,
+    }
+
+
+@trainer_or_director_required
+def school_map_data_view(request):
+    """Every active school, for the pins and the search on the Schedule Session map."""
+    return JsonResponse({'schools': [_school_json(s) for s in School.objects.filter(is_active=True)]})
+
+
+def _clean_coord(value, low, high):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(number, 6) if low <= number <= high else None
+
+
+@trainer_or_director_required
+@require_POST
+def school_quick_add_view(request):
+    """Add (or find) a school while scheduling a session: picked on the map, or typed by hand."""
+    try:
+        data = json.loads(request.body.decode('utf-8') or '{}')
+        if not isinstance(data, dict):
+            raise ValueError
+    except ValueError:
+        return JsonResponse({'error': 'Invalid request.'}, status=400)
+
+    name = ' '.join(str(data.get('name') or '').split())[:180]
+    if not name:
+        return JsonResponse({'error': 'Please type the school name.'}, status=400)
+    address = str(data.get('address') or '').strip()[:500]
+    district = ' '.join(str(data.get('district') or '').split())[:80]
+    osm_ref = str(data.get('osm_ref') or '').strip()
+    if osm_ref and not _OSM_REF.match(osm_ref):
+        osm_ref = ''
+    lat = _clean_coord(data.get('lat'), -90, 90)
+    lng = _clean_coord(data.get('lng'), -180, 180)
+    if lat is None or lng is None:
+        lat = lng = None
+
+    def reply(school, created):
+        return JsonResponse({'created': created, **_school_json(school)})
+
+    if osm_ref:
+        found = School.objects.filter(osm_ref=osm_ref).first()
+        if found:
+            if not found.is_active:
+                return JsonResponse({'error': f'"{found.name}" is switched off. Ask the Director to turn it on.'}, status=409)
+            return reply(found, False)
+
+    same_name = School.objects.filter(name__iexact=name).first()
+    if same_name:
+        if not same_name.is_active:
+            return JsonResponse({'error': f'"{same_name.name}" is switched off. Ask the Director to turn it on.'}, status=409)
+        if not osm_ref:
+            return reply(same_name, False)           # typed by hand: it already exists, just use it
+        if same_name.latitude is None and not same_name.osm_ref:
+            # Same school typed earlier without a location: pin it now.
+            same_name.osm_ref, same_name.latitude, same_name.longitude = osm_ref, lat, lng
+            same_name.district = same_name.district or district
+            same_name.save(update_fields=['osm_ref', 'latitude', 'longitude', 'district'])
+            return reply(same_name, False)
+        # Another school with the same name elsewhere: keep both, tell them apart.
+        tag = district or (f'{lat:.2f}, {lng:.2f}' if lat is not None else osm_ref)
+        name = f'{name[:150]} ({tag})'
+
+    try:
+        with transaction.atomic():
+            school = School.objects.create(
+                name=name, address=address, district=district, osm_ref=osm_ref, latitude=lat, longitude=lng,
+            )
+    except IntegrityError:                            # someone added the same name a moment ago
+        school = School.objects.filter(name__iexact=name).first()
+        if school is None or not school.is_active:
+            return JsonResponse({'error': 'Could not add this school. Please try again.'}, status=409)
+        return reply(school, False)
+
+    log_audit(
+        request.user, 'SCHOOL_ADDED', 'School', school.pk,
+        f'{request.user.full_name} added school "{school.name}" '
+        f'({"from the map" if osm_ref else "typed by hand"}) while scheduling a session.',
+        request=request,
+    )
+    return reply(school, True)

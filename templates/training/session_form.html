@@ -1,4 +1,8 @@
 {% extends "base.html" %}
+{% load static %}
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-lg-8">
@@ -13,6 +17,26 @@
                     {% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
                 </div>
                 {% endif %}
+                <div id="schoolMapCard" class="border rounded p-3 mb-4" style="display:none">
+                    <h6 class="fw-bold mb-1"><i class="bi bi-geo-alt me-1"></i>Find the school on the map</h6>
+                    <p class="small text-muted mb-2">Search for the school. If it is on the map, pick it. If not, type it manually. The school you pick is filled into the School field below.</p>
+                    <div class="input-group mb-2">
+                        <input type="text" id="schoolSearchInput" class="form-control" placeholder="School name, e.g. GHSS Kakkanad" autocomplete="off">
+                        <button type="button" id="schoolSearchBtn" class="btn btn-navy"><i class="bi bi-search me-1"></i>Search</button>
+                    </div>
+                    <div id="schoolSearchResults" class="list-group mb-2"></div>
+                    <div id="schoolMap" style="height: 340px;" class="rounded border"></div>
+                    <div id="schoolMapStatus" class="small text-muted mt-1"></div>
+                    <div id="schoolPicked" class="small fw-semibold text-success mt-2" style="display:none"></div>
+                    <div id="schoolMapMessage" class="small mt-2 text-muted"></div>
+                    <a href="#" id="schoolManualToggle" class="small">Can't find it? Type it manually</a>
+                    <div id="schoolManualBox" class="mt-2" style="display:none">
+                        <input type="text" id="schoolManualName" class="form-control form-control-sm mb-2" maxlength="180" placeholder="School name">
+                        <input type="text" id="schoolManualAddress" class="form-control form-control-sm mb-2" maxlength="500" placeholder="Place or address (optional)">
+                        <button type="button" id="schoolManualBtn" class="btn btn-sm btn-gold">Add this school</button>
+                    </div>
+                </div>
+                {{ school_map_config|json_script:"school-map-config" }}
                 <form method="post" class="sterling-form">
                     {% csrf_token %}
                     {{ form.as_p }}
@@ -25,4 +49,8 @@
         </div>
     </div>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{% static 'js/school_map.js' %}?v=1"></script>
 {% endblock %}

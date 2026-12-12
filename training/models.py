@@ -14,6 +14,12 @@ class School(models.Model):
     email = models.EmailField(blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(default=timezone.now)
+    # Map details (filled when the school is picked on the map). All optional.
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    district = models.CharField(max_length=80, blank=True)
+    osm_ref = models.CharField(max_length=30, blank=True, db_index=True,
+                               help_text='OpenStreetMap id, e.g. way/12345. Set when picked on the map.')
 
     class Meta:
         ordering = ['name']
