@@ -104,3 +104,46 @@ class LeavePhase2Tests(TestCase):
         self.assertEqual(LeaveType.objects.count(), before)
         self.casual.refresh_from_db()
         self.assertEqual(self.casual.default_annual_quota, 20)
+
+
+class YearlyQuotaTests(TestCase):
+    """Policy: 5 casual and 7 sick days a year."""
+
+    def setUp(self):
+        import importlib
+        from django.apps import apps
+        importlib.import_module('leave.migrations.0003_leave_notice_and_other').seed_leave_types(apps, None)
+        self.run_quota = importlib.import_module('leave.migrations.0004_yearly_quotas_casual5_sick7').set_yearly_quotas
+        self.apps = apps
+        self.emp = User.objects.create_user(email='q@example.com', full_name='Q', password=PW)
+        self.casual = LeaveType.objects.get(code='CL')
+        self.sick = LeaveType.objects.get(code='SL')
+        self.year = timezone.localdate().year
+
+    def balance(self, leave_type, year, allocated):
+        from leave.models import LeaveBalance
+        return LeaveBalance.objects.create(employee=self.emp, leave_type=leave_type, year=year, allocated_days=allocated)
+
+    def test_new_installs_start_with_5_and_7(self):
+        self.assertEqual((self.casual.default_annual_quota, self.sick.default_annual_quota), (5, 7))
+
+    def test_old_default_of_12_is_changed_for_types_and_this_years_balances(self):
+        from decimal import Decimal
+        LeaveType.objects.filter(pk__in=[self.casual.pk, self.sick.pk]).update(default_annual_quota=Decimal('12.0'))
+        bc, bs = self.balance(self.casual, self.year, Decimal('12.0')), self.balance(self.sick, self.year, Decimal('12.0'))
+        old = self.balance(self.sick, self.year - 1, Decimal('12.0'))
+        self.run_quota(self.apps, None)
+        for obj in (self.casual, self.sick, bc, bs, old):
+            obj.refresh_from_db()
+        self.assertEqual((self.casual.default_annual_quota, self.sick.default_annual_quota), (5, 7))
+        self.assertEqual((bc.allocated_days, bs.allocated_days), (5, 7))
+        self.assertEqual(old.allocated_days, 12)   # last year stays as it was
+
+    def test_a_quota_the_director_already_customised_is_left_alone(self):
+        from decimal import Decimal
+        LeaveType.objects.filter(pk=self.casual.pk).update(default_annual_quota=Decimal('10.0'))
+        b = self.balance(self.casual, self.year, Decimal('10.0'))
+        self.run_quota(self.apps, None)
+        self.casual.refresh_from_db()
+        b.refresh_from_db()
+        self.assertEqual((self.casual.default_annual_quota, b.allocated_days), (10, 10))

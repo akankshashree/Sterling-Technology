@@ -2,8 +2,8 @@ from django.db import migrations, models
 
 # (name, code, yearly quota, paid, days of notice, must type details)
 DEFAULT_TYPES = [
-    ('Casual Leave', 'CL', '12.0', True, 1, False),
-    ('Sick Leave', 'SL', '12.0', True, 0, False),
+    ('Casual Leave', 'CL', '5.0', True, 1, False),
+    ('Sick Leave', 'SL', '7.0', True, 0, False),
     ('Other', 'OTH', '0.0', False, 1, True),
 ]
 
