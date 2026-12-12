@@ -69,7 +69,7 @@ def my_leaves_view(request):
         )
         notify_directors(
             title=f'Leave request: {request.user.full_name}',
-            message=f'{request.user.full_name} requested {leave_req.total_days} day(s) of {leave_req.leave_type.name} from {leave_req.from_date:%d-%m-%Y} to {leave_req.to_date:%d-%m-%Y}.',
+            message=f'{request.user.full_name} requested {leave_req.total_days} day(s) of {leave_req.type_label} from {leave_req.from_date:%d-%m-%Y} to {leave_req.to_date:%d-%m-%Y}.',
             link='/leave/approvals/',
             category=Notification.Category.LEAVE,
             send_email=False,
@@ -83,6 +83,7 @@ def my_leaves_view(request):
     return render(request, 'leave/my_leaves.html', {
         'balances': balances,
         'form': form,
+        'details_type_ids': list(LeaveType.objects.filter(needs_details=True).values_list('pk', flat=True)),
         'page_obj': page_obj,
         'current_year': today.year,
         'page_title': 'My Leave',
@@ -277,7 +278,7 @@ def leave_report_view(request):
         rows = [
             [
                 lr.employee.full_name,
-                lr.leave_type.name,
+                lr.type_label,
                 lr.from_date.strftime('%d-%m-%Y'),
                 lr.to_date.strftime('%d-%m-%Y'),
                 float(lr.total_days),

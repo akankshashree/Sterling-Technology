@@ -31,9 +31,9 @@ class SterlingAcademyEndToEndTests(TestCase):
         EmployeeProfile.objects.create(user=self.director, employee_code='DIR01')
         EmployeeProfile.objects.create(user=self.trainer, employee_code='TRN01', designation='AI Trainer')
 
-        self.leave_type_paid = LeaveType.objects.create(
-            name='Casual Leave', code='CL', default_annual_quota=Decimal('12.0'), is_paid=True
-        )
+        self.leave_type_paid = LeaveType.objects.get_or_create(
+            code='CL', defaults={'name': 'Casual Leave', 'default_annual_quota': Decimal('12.0'), 'is_paid': True}
+        )[0]
         self.leave_type_unpaid = LeaveType.objects.create(
             name='Loss of Pay', code='LOP', default_annual_quota=Decimal('0.0'), is_paid=False
         )

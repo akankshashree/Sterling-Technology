@@ -4,7 +4,7 @@ from leave.models import Holiday, LeaveBalance, LeaveRequest, LeaveType
 
 @admin.register(LeaveType)
 class LeaveTypeAdmin(admin.ModelAdmin):
-    list_display = ('name', 'code', 'default_annual_quota', 'is_paid', 'is_active')
+    list_display = ('name', 'code', 'default_annual_quota', 'is_paid', 'min_notice_days', 'needs_details', 'is_active')
 
 
 @admin.register(Holiday)

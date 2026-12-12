@@ -33,7 +33,7 @@ class DatabaseRuleTests(TestCase):
 
     def setUp(self):
         self.emp = mk('emp@sterlingai.in')
-        self.ltype = LeaveType.objects.create(name='Casual', code='CL')
+        self.ltype = LeaveType.objects.get_or_create(code='CL', defaults={'name': 'Casual'})[0]
 
     def fails(self, fn):
         with self.assertRaises(IntegrityError):
@@ -151,7 +151,7 @@ class DoubleClickTests(TestCase):
         self.client.force_login(self.director)
 
     def test_leave_approved_twice_counts_days_once(self):
-        ltype = LeaveType.objects.create(name='Casual', code='CL', default_annual_quota=Decimal('12.0'))
+        ltype = LeaveType.objects.get_or_create(code='CL', defaults={'name': 'Casual', 'default_annual_quota': Decimal('12.0')})[0]
         d = date(2026, 5, 10)
         req = LeaveRequest.objects.create(employee=self.emp, leave_type=ltype, from_date=d, to_date=d + timedelta(days=1),
                                           total_days=Decimal('2.0'), reason='x')
@@ -165,7 +165,7 @@ class DoubleClickTests(TestCase):
         self.assertEqual(req.status, LeaveRequest.Status.APPROVED)
 
     def test_decided_leave_cannot_be_flipped_by_a_late_click(self):
-        ltype = LeaveType.objects.create(name='Casual', code='CL')
+        ltype = LeaveType.objects.get_or_create(code='CL', defaults={'name': 'Casual'})[0]
         d = date(2026, 5, 10)
         req = LeaveRequest.objects.create(employee=self.emp, leave_type=ltype, from_date=d, to_date=d,
                                           total_days=Decimal('1.0'), reason='x')
@@ -256,6 +256,7 @@ class UpgradeSafetyTests(TransactionTestCase):
         b = U.objects.create(email='same@x.in', full_name='B')
         LT = apps.get_model('leave', 'LeaveType')
         LR = apps.get_model('leave', 'LeaveRequest')
+        LT.objects.all().delete()   # the seeded types from the newest migration
         lt = LT.objects.create(name='Casual', code='CL')
         LR.objects.create(employee_id=a.pk, leave_type_id=lt.pk, from_date=date(2026, 5, 10), to_date=date(2026, 5, 1),
                           total_days=Decimal('1.0'), reason='x')

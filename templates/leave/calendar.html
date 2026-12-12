@@ -34,7 +34,7 @@
                     </div>
                     {% endif %}
                     {% for lr in cell.leaves %}
-                    <div class="badge badge-soft-navy d-block text-truncate mb-1" title="{{ lr.employee.full_name }} ({{ lr.leave_type.name }})">
+                    <div class="badge badge-soft-navy d-block text-truncate mb-1" title="{{ lr.employee.full_name }} ({{ lr.type_label }})">
                         {{ lr.employee.full_name }} ({{ lr.leave_type.code }})
                     </div>
                     {% endfor %}

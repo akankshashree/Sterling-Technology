@@ -46,7 +46,7 @@
                     {% for lr in requests %}
                     <tr>
                         <td class="fw-semibold">{{ lr.employee.full_name }}</td>
-                        <td>{{ lr.leave_type.name }}</td>
+                        <td>{{ lr.type_label }}</td>
                         <td class="tabular-nums">{{ lr.from_date|ddmmyyyy }}</td>
                         <td class="tabular-nums">{{ lr.to_date|ddmmyyyy }}</td>
                         <td class="text-end tabular-nums">{{ lr.total_days }}</td>

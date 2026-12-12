@@ -32,6 +32,19 @@
                     {{ form.as_p }}
                     <button type="submit" class="btn btn-navy w-100">Submit Leave Request</button>
                 </form>
+                {{ details_type_ids|json_script:"details-type-ids" }}
+                <script>
+                (function () {
+                    var select = document.getElementById('id_leave_type');
+                    var box = document.getElementById('id_other_details');
+                    if (!select || !box) { return; }
+                    var wrap = box.closest('p') || box.parentElement;
+                    var ids = JSON.parse(document.getElementById('details-type-ids').textContent).map(String);
+                    function sync() { wrap.style.display = ids.indexOf(select.value) !== -1 ? '' : 'none'; }
+                    select.addEventListener('change', sync);
+                    sync();
+                })();
+                </script>
             </div>
         </div>
     </div>
@@ -56,7 +69,7 @@
                     <tbody>
                         {% for lr in page_obj %}
                         <tr>
-                            <td class="fw-semibold">{{ lr.leave_type.name }}</td>
+                            <td class="fw-semibold">{{ lr.type_label }}</td>
                             <td class="tabular-nums small">
                                 {{ lr.from_date|ddmmyyyy }}{% if lr.from_date != lr.to_date %} &rarr; {{ lr.to_date|ddmmyyyy }}{% endif %}
                                 {% if lr.is_half_day %}<span class="badge badge-soft-info">{{ lr.get_half_day_period_display|default:"Half Day" }}</span>{% endif %}

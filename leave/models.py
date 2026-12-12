@@ -15,6 +15,14 @@ class LeaveType(models.Model):
     is_paid = models.BooleanField(default=True, help_text='Uncheck for Loss-of-Pay / Unpaid Leave.')
     is_active = models.BooleanField(default=True)
     description = models.TextField(blank=True)
+    min_notice_days = models.PositiveSmallIntegerField(
+        default=1,
+        help_text='How many days before the leave starts it must be applied. 1 = not on the same day. 0 = same day allowed.',
+    )
+    needs_details = models.BooleanField(
+        default=False,
+        help_text='Tick for "Other": the employee must type what the leave is for.',
+    )
 
     class Meta:
         ordering = ['name']
@@ -105,6 +113,7 @@ class LeaveRequest(models.Model):
     review_comment = models.TextField(blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
+    other_details = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ['-created_at']
@@ -115,6 +124,13 @@ class LeaveRequest(models.Model):
 
     def __str__(self):
         return f'{self.employee.full_name} ({self.leave_type.code} {self.from_date:%d-%m-%Y})'
+
+    @property
+    def type_label(self):
+        """Leave type name, with what the employee typed when the type is "Other"."""
+        if self.other_details:
+            return f'{self.leave_type.name}: {self.other_details}'
+        return self.leave_type.name
 
     def clean(self):
         if self.from_date and self.to_date and self.from_date > self.to_date:

@@ -116,7 +116,7 @@ class UploadsLiveInTheDatabaseTests(TestCase):
         self.assertEqual(self.client.get(reverse('claims:bill_download', args=[claim.pk])).status_code, 404)
 
     def test_leave_attachment_and_employee_document_downloads(self):
-        ltype = LeaveType.objects.create(name='Sick', code='SL')
+        ltype = LeaveType.objects.get_or_create(code='SL', defaults={'name': 'Sick'})[0]
         d = date(2026, 5, 4)
         lr = LeaveRequest.objects.create(employee=self.owner, leave_type=ltype, from_date=d, to_date=d,
                                          total_days=Decimal('1.0'), reason='x',
@@ -232,7 +232,7 @@ class AccessMatrixTests(TestCase):
         self.assertEqual(TrainingSession.objects.count(), 1)
 
     def test_employee_cannot_use_decision_buttons(self):
-        ltype = LeaveType.objects.create(name='C', code='CL')
+        ltype = LeaveType.objects.get_or_create(code='CL', defaults={'name': 'C'})[0]
         d = date(2026, 5, 4)
         lr = LeaveRequest.objects.create(employee=self.emp, leave_type=ltype, from_date=d, to_date=d,
                                          total_days=Decimal('1.0'), reason='x')
@@ -254,7 +254,7 @@ class AccessMatrixTests(TestCase):
 
     def test_employee_cannot_cancel_a_colleagues_leave(self):
         other = mk('other@sterlingai.in')
-        ltype = LeaveType.objects.create(name='C', code='CL')
+        ltype = LeaveType.objects.get_or_create(code='CL', defaults={'name': 'C'})[0]
         d = date(2026, 5, 4)
         lr = LeaveRequest.objects.create(employee=other, leave_type=ltype, from_date=d, to_date=d,
                                          total_days=Decimal('1.0'), reason='x')
