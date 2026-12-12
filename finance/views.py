@@ -12,8 +12,8 @@ from django.views.decorators.http import require_POST
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, Spacer
 
-from accounts.models import Notification
-from accounts.permissions import director_required
+from accounts.models import Notification, User
+from accounts.permissions import director_required, not_for_director
 from accounts.services import log_audit, notify_user
 from core.excel_utils import build_excel_buffer
 from core.files import file_response
@@ -142,7 +142,7 @@ def salary_structures_view(request):
         messages.success(request, f'Salary structure saved for {emp.full_name}.')
         return redirect('finance:salary_structures')
 
-    structures = SalaryStructure.objects.select_related('employee').all()
+    structures = SalaryStructure.objects.select_related('employee').exclude(employee__role=User.Role.DIRECTOR)
     return render(request, 'finance/salary_structures.html', {
         'structures': structures,
         'form': form,
@@ -299,7 +299,7 @@ def salary_run_mark_paid_view(request, pk):
     return redirect('finance:salary_run_detail', pk=run.pk)
 
 
-@login_required
+@not_for_director
 def my_payslips_view(request):
     """FIN-07: Employees view and download finalised/paid payslips."""
     payslips = Payslip.objects.filter(

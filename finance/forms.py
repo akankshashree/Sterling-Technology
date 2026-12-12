@@ -40,7 +40,8 @@ class SalaryStructureForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['employee'].queryset = User.objects.filter(is_active=True).order_by('full_name')
+        self.fields['employee'].queryset = (User.objects.filter(is_active=True)
+                                            .exclude(role=User.Role.DIRECTOR).order_by('full_name'))
 
 
 class PayslipEditForm(forms.ModelForm):

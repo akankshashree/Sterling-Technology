@@ -36,12 +36,14 @@
             <a href="{% url 'employees:my_profile' %}" class="sidebar-link {% if app_name == 'employees' and url_name == 'my_profile' %}active{% endif %}">
                 <i class="bi bi-person-badge"></i><span>My Profile</span>
             </a>
+            {% if not request.user.is_director %}
             <a href="{% url 'attendance:my_attendance' %}" class="sidebar-link {% if app_name == 'attendance' and url_name == 'my_attendance' %}active{% endif %}">
                 <i class="bi bi-clock-history"></i><span>My Attendance</span>
             </a>
             <a href="{% url 'leave:my_leaves' %}" class="sidebar-link {% if app_name == 'leave' and url_name == 'my_leaves' %}active{% endif %}">
                 <i class="bi bi-calendar2-minus"></i><span>My Leave</span>
             </a>
+            {% endif %}
             <a href="{% url 'leave:calendar' %}" class="sidebar-link {% if app_name == 'leave' and url_name == 'calendar' %}active{% endif %}">
                 <i class="bi bi-calendar3"></i><span>Leave Calendar</span>
             </a>
@@ -58,12 +60,16 @@
                 <i class="bi bi-plus-circle"></i><span>Schedule Session</span>
             </a>
             {% endif %}
+            {% if not request.user.is_director %}
+            {% if not request.user.is_director %}
             <a href="{% url 'claims:my_claims' %}" class="sidebar-link {% if app_name == 'claims' and url_name == 'my_claims' %}active{% endif %}">
                 <i class="bi bi-receipt"></i><span>My Expense Claims</span>
             </a>
             <a href="{% url 'finance:my_payslips' %}" class="sidebar-link {% if app_name == 'finance' and url_name == 'my_payslips' %}active{% endif %}">
                 <i class="bi bi-file-earmark-text"></i><span>My Payslips</span>
             </a>
+            {% endif %}
+            {% endif %}
 
             {% if request.user.is_director %}
             <div class="sidebar-section-label">Director Operations</div>

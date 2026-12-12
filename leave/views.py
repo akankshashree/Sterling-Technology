@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import Notification, User
-from accounts.permissions import director_required
+from accounts.permissions import director_required, not_for_director
 from accounts.services import log_audit, notify_directors, notify_user
 from core.excel_utils import build_excel_buffer
 from core.files import file_response
@@ -27,7 +27,7 @@ from leave.services import (
 )
 
 
-@login_required
+@not_for_director
 def my_leaves_view(request):
     today = timezone.localdate()
     balances = ensure_employee_balances(request.user, today.year)
@@ -89,7 +89,7 @@ def my_leaves_view(request):
     })
 
 
-@login_required
+@not_for_director
 @require_POST
 def cancel_leave_view(request, pk):
     with transaction.atomic():
@@ -297,7 +297,7 @@ def leave_report_view(request):
         resp['Content-Disposition'] = 'attachment; filename="leave_report.xlsx"'
         return resp
 
-    employees = User.objects.filter(is_active=True).order_by('full_name')
+    employees = User.objects.filter(is_active=True).exclude(role=User.Role.DIRECTOR).order_by('full_name')
     return render(request, 'leave/report.html', {
         'requests': qs.order_by('-from_date'),
         'summary': summary,
@@ -333,7 +333,7 @@ def leave_policy_view(request):
                 messages.success(request, f'Holiday "{h.name}" added.')
                 return redirect('leave:policy')
         elif action == 'sync_quotas':
-            for emp in User.objects.filter(is_active=True):
+            for emp in User.objects.filter(is_active=True).exclude(role=User.Role.DIRECTOR):
                 ensure_employee_balances(emp, today.year)
             messages.success(request, f'Initialized missing {today.year} leave balances for all active staff.')
             return redirect('leave:policy')

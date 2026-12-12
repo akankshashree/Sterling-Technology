@@ -9,14 +9,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import Notification, User
-from accounts.permissions import director_required
+from accounts.permissions import director_required, not_for_director
 from accounts.services import log_audit, notify_directors, notify_user
 from attendance.forms import AttendanceCorrectionForm
 from attendance.models import AttendanceCorrectionRequest, AttendanceRecord
 from core.excel_utils import build_excel_buffer
 
 
-@login_required
+@not_for_director
 def my_attendance_view(request):
     today = timezone.localdate()
     today_record = AttendanceRecord.objects.filter(employee=request.user, date=today).first()
@@ -50,7 +50,7 @@ def my_attendance_view(request):
     })
 
 
-@login_required
+@not_for_director
 @require_POST
 def check_in_view(request):
     today = timezone.localdate()
@@ -78,7 +78,7 @@ def check_in_view(request):
     return redirect('attendance:my_attendance')
 
 
-@login_required
+@not_for_director
 @require_POST
 def check_out_view(request):
     today = timezone.localdate()
@@ -103,7 +103,8 @@ def staff_attendance_view(request):
     month_str = request.GET.get('month', f'{today.year}-{today.month:02d}')
     view_mode = request.GET.get('mode', 'daily')
 
-    employees = User.objects.filter(is_active=True).order_by('full_name')
+    # Directors are not tracked, so they are left out of the staff attendance sheet.
+    employees = User.objects.filter(is_active=True).exclude(role=User.Role.DIRECTOR).order_by('full_name')
     daily_rows = []
     monthly_rows = []
 

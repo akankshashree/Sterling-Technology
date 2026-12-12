@@ -31,25 +31,27 @@ def _get_or_create_profile(user):
 @login_required
 def my_profile_view(request):
     profile = _get_or_create_profile(request.user)
-    permitted_form = EmployeePermittedUpdateForm(instance=profile)
+    is_director = request.user.is_director
+    permitted_form = EmployeePermittedUpdateForm(instance=profile, director=is_director)
     doc_form = EmployeeDocumentForm()
-    change_form = ProfileChangeRequestForm()
+    change_form = ProfileChangeRequestForm(direct=is_director)
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'update_permitted':
-            permitted_form = EmployeePermittedUpdateForm(request.POST, instance=profile)
+            permitted_form = EmployeePermittedUpdateForm(request.POST, instance=profile, director=is_director)
             if permitted_form.is_valid():
+                changed = ', '.join(permitted_form.changed_data) or 'nothing'
                 permitted_form.save()
                 log_audit(
                     request.user,
                     'PROFILE_UPDATED',
                     'EmployeeProfile',
                     profile.pk,
-                    f'{request.user.full_name} updated permitted contact/emergency fields.',
+                    f'{request.user.full_name} updated own details ({changed}).',
                     request=request,
                 )
-                messages.success(request, 'Contact and emergency details updated.')
+                messages.success(request, 'Your details were saved.')
                 return redirect('employees:my_profile')
         elif action == 'upload_doc':
             doc_form = EmployeeDocumentForm(request.POST, request.FILES)
@@ -68,6 +70,32 @@ def my_profile_view(request):
                 )
                 messages.success(request, f'Document "{doc.title}" uploaded.')
                 return redirect('employees:my_profile')
+        elif action == 'request_change' and is_director:
+            # The owner does not need anyone's approval for their own details.
+            change_form = ProfileChangeRequestForm(request.POST, direct=True)
+            if change_form.is_valid():
+                field = change_form.cleaned_data['field_name']
+                value = change_form.cleaned_data['new_value'].strip()
+                target = request.user if field in ('full_name', 'phone') else profile
+                old_value = str(getattr(target, field) or '')
+                try:
+                    with transaction.atomic():
+                        setattr(target, field, (value or None) if field == 'phone' else value)
+                        target.save(update_fields=[field])
+                except IntegrityError:
+                    change_form.add_error('new_value', 'This value is already used by another account.')
+                else:
+                    log_audit(
+                        request.user,
+                        'PROFILE_UPDATED',
+                        'EmployeeProfile',
+                        profile.pk,
+                        f'{request.user.full_name} updated own {dict(ProfileChangeRequest.RESTRICTED_FIELDS)[field]}.',
+                        changes={'field': field, 'old': old_value, 'new': value},
+                        request=request,
+                    )
+                    messages.success(request, 'Your details were updated.')
+                    return redirect('employees:my_profile')
         elif action == 'request_change':
             change_form = ProfileChangeRequestForm(request.POST)
             if change_form.is_valid():

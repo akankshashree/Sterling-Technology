@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import Notification
-from accounts.permissions import director_required
+from accounts.permissions import director_required, not_for_director
 from accounts.services import log_audit, notify_directors, notify_user
 from claims.forms import ExpenseClaimForm
 from claims.models import ExpenseClaim
@@ -18,7 +18,7 @@ from core.files import file_response
 from core.formatting import format_inr
 
 
-@login_required
+@not_for_director
 def my_claims_view(request):
     form = ExpenseClaimForm(request.user, request.POST or None, request.FILES or None)
     if request.method == 'POST' and form.is_valid():
