@@ -45,15 +45,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 3. Loading state on form submit to prevent double-clicks
     document.querySelectorAll('form:not([data-no-loader])').forEach((form) => {
-        form.addEventListener('submit', () => {
+        form.addEventListener('submit', (e) => {
             if (form.dataset.confirm && form.dataset.confirmed !== 'true') return;
-            const btn = form.querySelector('button[type="submit"]:not([data-no-disable])');
-            if (btn && !btn.disabled) {
+            // Use the button that was actually clicked (not just the first one in the form).
+            const btn = e.submitter || form.querySelector('button[type="submit"]');
+            if (!btn || btn.tagName !== 'BUTTON' || btn.disabled || btn.hasAttribute('data-no-disable')) return;
+            // Disable it only AFTER the browser has collected the form values: a disabled
+            // button sends nothing, which made "Approve" arrive as an empty action.
+            setTimeout(() => {
+                btn.dataset.origHtml = btn.innerHTML;
                 btn.disabled = true;
-                const orig = btn.innerHTML;
-                btn.dataset.origHtml = orig;
                 btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Processing...';
-            }
+            }, 0);
+        });
+    });
+
+    // Back button: restore buttons that were left in the "Processing..." state.
+    window.addEventListener('pageshow', (e) => {
+        if (!e.persisted) return;
+        document.querySelectorAll('button[data-orig-html]').forEach((b) => {
+            b.innerHTML = b.dataset.origHtml;
+            b.disabled = false;
         });
     });
 
