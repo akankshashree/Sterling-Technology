@@ -32,7 +32,7 @@
             <a href="#security" class="text-decoration-none" style="color: var(--text-muted);">Security</a>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            <a href="{% url 'accounts:login' %}?role=director" class="btn btn-sm btn-outline-navy">Director login</a>
+            <a href="{% url 'accounts:login' %}?role=director" class="btn btn-sm btn-outline-navy">Director &amp; Admin login</a>
             <a href="{% url 'accounts:login' %}?role=employee" class="btn btn-sm btn-navy">Employee login</a>
             {% if ALLOW_SELF_REGISTRATION %}<a href="{% url 'accounts:register' %}" class="btn btn-sm btn-gold">Create account</a>{% endif %}
         </div>
@@ -46,14 +46,14 @@
             <div class="col-lg-6">
                 <span class="home-eyebrow mb-3">Academy &amp; school operations</span>
                 <h1 class="display-5 mb-3">One place to run <mark>your academy</mark>, your team and your school programs.</h1>
-                <p class="lead mb-4" style="color: #DCE6FF;">
+                <p class="lead mb-4" style="color: #DDE3F2;">
                     Attendance, leave, training sessions, expense claims and payroll for Sterling AI Technologies, all in one secure portal that works on phone and desktop.
                 </p>
                 <div class="d-flex flex-wrap gap-3">
                     <a href="#portals" class="btn btn-gold px-4 py-2">Sign in to your portal <i class="bi bi-arrow-right ms-1"></i></a>
                     <a href="#features" class="btn btn-outline-light px-4 py-2 fw-semibold">See what it does</a>
                 </div>
-                <div class="d-flex flex-wrap gap-4 mt-4 small" style="color: #C9D8FF;">
+                <div class="d-flex flex-wrap gap-4 mt-4 small" style="color: #C9D1E6;">
                     <span><i class="bi bi-shield-lock me-1"></i>Two-factor sign-in</span>
                     <span><i class="bi bi-people me-1"></i>Role-based access</span>
                     <span><i class="bi bi-journal-check me-1"></i>Every action logged</span>
@@ -201,7 +201,7 @@
                         <div class="kpi-icon kpi-icon-gold"><i class="bi bi-shield-check"></i></div>
                         <div>
                             <h3 class="h5 fw-bold mb-0" style="color: var(--navy);">Director Portal</h3>
-                            <span class="small text-muted">Leadership &amp; academy administration</span>
+                            <span class="small text-muted">Director &amp; Admin: leadership and academy operations</span>
                         </div>
                     </div>
                     <ul class="small text-muted flex-grow-1 ps-3">
@@ -276,7 +276,7 @@
             <div class="col-lg-5">
                 <div class="section-eyebrow" style="color: #FFE08A;">Security</div>
                 <h2 class="h3 fw-bold">Built to keep staff and school data safe</h2>
-                <p style="color: #C9D8FF;" class="mb-0">Sensitive details stay protected and every important action leaves a record.</p>
+                <p style="color: #C9D1E6;" class="mb-0">Sensitive details stay protected and every important action leaves a record.</p>
             </div>
             <div class="col-lg-7">
                 <div class="row g-3 small">
@@ -298,7 +298,7 @@
         <div class="d-flex gap-3">
             <a href="#features">What it does</a>
             <a href="#how">How it works</a>
-            <a href="{% url 'accounts:login' %}?role=director">Director login</a>
+            <a href="{% url 'accounts:login' %}?role=director">Director &amp; Admin login</a>
             <a href="{% url 'accounts:login' %}?role=employee">Employee login</a>
         </div>
     </div>

@@ -7,7 +7,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Sum
 
-from accounts.models import User
+from accounts.models import MANAGEMENT_ROLES, User
 from attendance.models import AttendanceRecord
 from finance.models import Expense, IncomeEntry, Payslip, SalaryRun, SalaryStructure
 from leave.models import Holiday, LeaveRequest
@@ -76,7 +76,7 @@ def _generate_draft_salary_run(year, month, created_by):
     working_days = count_working_days_in_month(year, month)
     # The owner (Director) is not on payroll.
     structures = (SalaryStructure.objects.select_related('employee')
-                  .filter(employee__is_active=True).exclude(employee__role=User.Role.DIRECTOR))
+                  .filter(employee__is_active=True).exclude(employee__role__in=MANAGEMENT_ROLES))
 
     for struct in structures:
         emp = struct.employee

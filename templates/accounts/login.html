@@ -19,9 +19,9 @@
         </div>
         <div>
             <h1 class="mb-3">Run the academy, <mark>calmly</mark>.</h1>
-            <p class="mb-0" style="color: #DCE6FF; max-width: 26rem; font-size: 1.05rem;">Attendance, leave, training sessions and payroll in one place, for your whole team.</p>
+            <p class="mb-0" style="color: #DDE3F2; max-width: 26rem; font-size: 1.05rem;">Attendance, leave, training sessions and payroll in one place, for your whole team.</p>
         </div>
-        <div class="small" style="color: #C9D8FF;">Invite-only. Ask your Director for an account.</div>
+        <div class="small" style="color: #C9D1E6;">Invite-only. Ask your Director for an account.</div>
     </div>
     <div class="auth-form-panel">
         <div class="auth-form-box">
@@ -32,7 +32,7 @@
             <div class="mb-3">
                 
                 <h1 class="h4 fw-bold mb-1" style="color: var(--navy);">
-                    {% if portal_role == 'director' %}Director Portal Sign In
+                    {% if portal_role == 'director' %}Director &amp; Admin Sign In
                     {% elif portal_role == 'employee' %}Employee / Trainer Sign In
                     {% else %}Sterling AI Academy{% endif %}
                 </h1>
@@ -42,7 +42,7 @@
             <!-- Role Switcher Pills -->
             <div class="btn-group w-100 mb-3" role="group" aria-label="Portal role">
                 <a href="{% url 'accounts:login' %}?role=director" class="btn btn-sm {% if portal_role == 'director' %}btn-navy{% else %}btn-outline-secondary{% endif %}">
-                    <i class="bi bi-shield-check me-1"></i> Director
+                    <i class="bi bi-shield-check me-1"></i> Director / Admin
                 </a>
                 <a href="{% url 'accounts:login' %}?role=employee" class="btn btn-sm {% if portal_role == 'employee' %}btn-navy{% else %}btn-outline-secondary{% endif %}">
                     <i class="bi bi-person-workspace me-1"></i> Employee / Trainer

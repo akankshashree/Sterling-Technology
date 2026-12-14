@@ -91,6 +91,20 @@ class AccountCreateForm(forms.ModelForm):
         model = User
         fields = ['full_name', 'email', 'phone', 'role', 'is_trainer', 'must_change_password']
 
+    def __init__(self, *args, actor=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.actor = actor
+        # Only the Director may create Director or Admin accounts. An Admin can add staff only.
+        if actor is not None and not actor.is_director:
+            self.fields['role'].choices = [(User.Role.EMPLOYEE.value, User.Role.EMPLOYEE.label)]
+            self.fields['role'].initial = User.Role.EMPLOYEE
+
+    def clean_role(self):
+        role = self.cleaned_data['role']
+        if self.actor is not None and not self.actor.is_director and role != User.Role.EMPLOYEE:
+            raise forms.ValidationError('Only the Director can create Director or Admin accounts.')
+        return role
+
     def clean_password(self):
         pwd = self.cleaned_data['password']
         validate_password(pwd)
@@ -100,7 +114,7 @@ class AccountCreateForm(forms.ModelForm):
         user = super().save(commit=False)
         user.set_password(self.cleaned_data['password'])
         if user.role == User.Role.DIRECTOR:
-            user.is_staff = True
+            user.is_staff = True  # only the Director may open the Django admin site
         if commit:
             user.save()
         return user

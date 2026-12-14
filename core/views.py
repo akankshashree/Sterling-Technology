@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from accounts.models import User
-from accounts.permissions import director_required
+from accounts.permissions import management_required
 from accounts.services import log_audit
 from attendance.models import AttendanceCorrectionRequest, AttendanceRecord
 from claims.models import ExpenseClaim
@@ -26,9 +26,10 @@ def dashboard_view(request):
         })
     today = timezone.localdate()
 
-    if request.user.is_director:
+    if request.user.is_management:
+        is_owner = request.user.is_director  # Admins see no expenses or finance
         # DSH-01: Today's staff pulse
-        present_today = AttendanceRecord.objects.filter(date=today, check_in__isnull=False).count()
+        present_today = AttendanceRecord.objects.filter(date=today, check_in__isnull=False).exclude(status=AttendanceRecord.Status.ABSENT).count()
         on_leave_today = LeaveRequest.objects.filter(
             status=LeaveRequest.Status.APPROVED,
             from_date__lte=today,
@@ -39,9 +40,11 @@ def dashboard_view(request):
             status=TrainingSession.Status.SCHEDULED,
         ).values('assignments__trainer_id').exclude(assignments__trainer_id__isnull=True).distinct().count()
 
+        absent_today = AttendanceRecord.objects.filter(date=today, status=AttendanceRecord.Status.ABSENT).count()
+
         # DSH-02: Pending approvals
         pending_leaves = LeaveRequest.objects.filter(status=LeaveRequest.Status.PENDING).count()
-        pending_claims = ExpenseClaim.objects.filter(status=ExpenseClaim.Status.PENDING).count()
+        pending_claims = ExpenseClaim.objects.filter(status=ExpenseClaim.Status.PENDING).count() if is_owner else 0
         pending_corrections = AttendanceCorrectionRequest.objects.filter(
             status=AttendanceCorrectionRequest.Status.PENDING
         ).count()
@@ -57,11 +60,12 @@ def dashboard_view(request):
         sessions_week_count = TrainingSession.objects.filter(date__gte=week_start, date__lte=week_end).count()
 
         # DSH-04: Monthly finance snapshot
-        pnl = compute_profit_and_loss(today.year, today.month)
+        pnl = compute_profit_and_loss(today.year, today.month) if is_owner else None
 
         return render(request, 'core/director_dashboard.html', {
             'today': today,
             'present_today': present_today,
+            'absent_today': absent_today,
             'on_leave_today': on_leave_today,
             'out_on_training_today': out_on_training_today,
             'pending_leaves': pending_leaves,
@@ -72,7 +76,8 @@ def dashboard_view(request):
             'sessions_today': sessions_today,
             'sessions_week_count': sessions_week_count,
             'pnl': pnl,
-            'page_title': 'Director Dashboard',
+            'is_owner': is_owner,
+            'page_title': 'Director Dashboard' if is_owner else 'Admin Dashboard',
         })
 
     # Employee / Trainer dashboard
@@ -106,7 +111,7 @@ def dashboard_view(request):
     })
 
 
-@director_required
+@management_required
 def employee_activity_view(request):
     """DSH-05: Per-employee activity view: attendance, sessions conducted, leaves, claims."""
     today = timezone.localdate()
@@ -132,14 +137,14 @@ def employee_activity_view(request):
             ExpenseClaim.objects.filter(
                 employee=selected_emp, status=ExpenseClaim.Status.APPROVED
             ).aggregate(s=Sum('amount'))['s'] or 0
-        )
+        ) if request.user.is_director else None
         activity = {
             'att_days': att_days,
             'sessions_conducted': sessions_conducted,
             'leaves_taken': leaves_taken,
             'claims_total': claims_total,
             'recent_leaves': LeaveRequest.objects.filter(employee=selected_emp).select_related('leave_type')[:8],
-            'recent_claims': ExpenseClaim.objects.filter(employee=selected_emp)[:8],
+            'recent_claims': ExpenseClaim.objects.filter(employee=selected_emp)[:8] if request.user.is_director else [],
             'recent_sessions': TrainingSession.objects.filter(assignments__trainer=selected_emp).select_related('school', 'course').distinct()[:8],
         }
 
@@ -147,11 +152,12 @@ def employee_activity_view(request):
         'employees': employees,
         'selected_emp': selected_emp,
         'activity': activity,
+        'show_claims': request.user.is_director,
         'page_title': 'Employee Activity',
     })
 
 
-@director_required
+@management_required
 def csv_import_view(request):
     """Q10 / Q11: One-time CSV import for employees, schools, courses, leave types, and holidays."""
     if request.method == 'POST':

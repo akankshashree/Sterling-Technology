@@ -12,8 +12,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import Notification
-from accounts.permissions import director_required
-from accounts.services import log_audit, notify_directors, notify_user
+from accounts.permissions import management_required
+from accounts.services import log_audit, notify_management, notify_user
 from employees.forms import (
     DirectorEmployeeEditForm,
     EmployeeDocumentForm,
@@ -31,7 +31,7 @@ def _get_or_create_profile(user):
 @login_required
 def my_profile_view(request):
     profile = _get_or_create_profile(request.user)
-    is_director = request.user.is_director
+    is_director = request.user.is_management
     permitted_form = EmployeePermittedUpdateForm(instance=profile, director=is_director)
     doc_form = EmployeeDocumentForm()
     change_form = ProfileChangeRequestForm(direct=is_director)
@@ -107,7 +107,7 @@ def my_profile_view(request):
                 else:
                     req.old_value = str(getattr(profile, field) or '')
                 req.save()
-                notify_directors(
+                notify_management(
                     title=f'Profile change request from {request.user.full_name}',
                     message=f'{request.user.full_name} requested changing {req.get_field_name_display()} to "{req.new_value}".',
                     link='/employees/change-requests/',
@@ -130,7 +130,7 @@ def my_profile_view(request):
     })
 
 
-@director_required
+@management_required
 def employee_list_view(request):
     q = request.GET.get('q', '').strip()
     filter_type = request.GET.get('type', '').strip()
@@ -160,7 +160,7 @@ def employee_list_view(request):
     })
 
 
-@director_required
+@management_required
 def employee_detail_view(request, pk):
     profile = get_object_or_404(EmployeeProfile.objects.select_related('user', 'reporting_manager'), pk=pk)
     form = DirectorEmployeeEditForm(instance=profile)
@@ -214,12 +214,12 @@ def employee_detail_view(request, pk):
 def document_download_view(request, pk):
     """NFR-02: Only the owning employee or the Director can download employee documents."""
     doc = get_object_or_404(EmployeeDocument.objects.select_related('employee__user'), pk=pk)
-    if not (request.user.is_director or doc.employee.user_id == request.user.id):
+    if not (request.user.is_management or doc.employee.user_id == request.user.id):
         raise PermissionDenied('You do not have permission to view this document.')
     return file_response(doc.file, 'Document file not found.')
 
 
-@director_required
+@management_required
 def profile_change_queue_view(request):
     status_filter = request.GET.get('status', ProfileChangeRequest.Status.PENDING)
     qs = ProfileChangeRequest.objects.select_related('employee__user', 'reviewed_by')
@@ -234,7 +234,7 @@ def profile_change_queue_view(request):
     })
 
 
-@director_required
+@management_required
 @require_POST
 def profile_change_decision_view(request, pk):
     req = get_object_or_404(

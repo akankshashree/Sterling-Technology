@@ -27,7 +27,7 @@
         {% if view_mode == 'monthly' %}
         <table class="table table-sterling">
             <thead>
-                <tr><th>Employee</th><th>Role</th><th class="text-end">Present Days</th><th class="text-end">Half Days</th><th class="text-end">Total Hours</th></tr>
+                <tr><th>Employee</th><th>Role</th><th class="text-end">Present Days</th><th class="text-end">Half Days</th><th class="text-end">Absent Days</th><th class="text-end">Total Hours</th></tr>
             </thead>
             <tbody>
                 {% for row in monthly_rows %}
@@ -36,6 +36,7 @@
                     <td><span class="badge badge-soft-navy">{{ row.employee.role_label }}</span></td>
                     <td class="text-end tabular-nums">{{ row.present_days }}</td>
                     <td class="text-end tabular-nums">{{ row.half_days }}</td>
+                    <td class="text-end tabular-nums">{% if row.absent_days %}<span class="text-danger fw-semibold">{{ row.absent_days }}</span>{% else %}0{% endif %}</td>
                     <td class="text-end tabular-nums fw-bold">{{ row.total_hours }}</td>
                 </tr>
                 {% endfor %}
@@ -44,7 +45,7 @@
         {% else %}
         <table class="table table-sterling">
             <thead>
-                <tr><th>Employee</th><th>Role</th><th>Status</th><th>Check In</th><th>Check Out</th><th>Hours</th><th>Location</th></tr>
+                <tr><th>Employee</th><th>Role</th><th>Status</th><th>Check In</th><th>Check Out</th><th>Hours</th><th>Location</th><th class="text-end">Action</th></tr>
             </thead>
             <tbody>
                 {% for row in daily_rows %}
@@ -52,7 +53,11 @@
                     <td class="fw-semibold">{{ row.employee.full_name }}</td>
                     <td><span class="badge badge-soft-navy">{{ row.employee.role_label }}</span></td>
                     <td>
-                        {% if row.record %}
+                        {% if row.record.status == 'ABSENT' %}
+                        <span class="badge badge-soft-danger">Absent</span>
+                        {% elif row.record.status == 'HALF_DAY' %}
+                        <span class="badge badge-soft-warning">Half Day</span>
+                        {% elif row.record %}
                         <span class="badge badge-soft-success">{{ row.record.get_status_display }}</span>
                         {% else %}
                         <span class="badge badge-soft-muted">No Entry</span>
@@ -61,7 +66,24 @@
                     <td class="tabular-nums">{{ row.record.check_in|time:"H:i"|default:"—" }}</td>
                     <td class="tabular-nums">{{ row.record.check_out|time:"H:i"|default:"—" }}</td>
                     <td class="tabular-nums">{{ row.record.duration_hours|default:"—" }}</td>
-                    <td class="small text-muted">{{ row.record.check_in_location|default:"—" }}</td>
+                    <td class="small text-muted">{% if row.record.status == 'ABSENT' %}{{ row.record.notes }}{% else %}{{ row.record.check_in_location|default:"—" }}{% endif %}</td>
+                    <td class="text-end">
+                        {% if row.record.status == 'ABSENT' %}
+                        <form method="post" action="{% url 'attendance:unmark_absent' %}" class="d-inline"
+                              data-confirm="Remove the absent mark for {{ row.employee.full_name }}?">
+                            {% csrf_token %}
+                            <input type="hidden" name="employee" value="{{ row.employee.pk }}">
+                            <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">Undo</button>
+                        </form>
+                        {% elif not row.record.check_in and can_mark_absent %}
+                        <button type="button" class="btn btn-sm btn-outline-danger text-nowrap js-mark-absent"
+                                data-bs-toggle="modal" data-bs-target="#markAbsentModal"
+                                data-employee="{{ row.employee.pk }}" data-name="{{ row.employee.full_name }}">
+                            <i class="bi bi-person-x me-1"></i>Mark absent
+                        </button>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -69,4 +91,40 @@
         {% endif %}
     </div>
 </div>
+
+<div class="modal fade" id="markAbsentModal" tabindex="-1" aria-labelledby="markAbsentTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="post" action="{% url 'attendance:mark_absent' %}" class="modal-content sterling-form">
+            {% csrf_token %}
+            <input type="hidden" name="employee" id="markAbsentEmployee">
+            <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
+            <div class="modal-header">
+                <h6 class="modal-title" id="markAbsentTitle">Mark <span id="markAbsentName"></span> absent</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-3">Date: <strong>{{ target_date|ddmmyyyy }}</strong>. The person gets a notification and an email, and can send a claim if this is a mistake.</p>
+                <label for="markAbsentReason">Reason (optional)</label>
+                <textarea name="reason" id="markAbsentReason" class="form-control" rows="2" maxlength="150" placeholder="e.g. Did not report to the school session"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-danger"><i class="bi bi-person-x me-1"></i>Mark absent</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.js-mark-absent').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.getElementById('markAbsentEmployee').value = btn.dataset.employee;
+            document.getElementById('markAbsentName').textContent = btn.dataset.name;
+        });
+    });
+});
+</script>
 {% endblock %}

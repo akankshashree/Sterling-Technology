@@ -43,18 +43,87 @@ class Expense(models.Model):
     """FIN-02 / FIN-03: Academy expenses by category with optional bill upload."""
 
     class Category(models.TextChoices):
+        # People
         SALARIES = 'SALARIES', 'Salaries'
-        ADVERTISEMENT = 'ADVERTISEMENT', 'Advertisement'
+        TRAINER_FEES = 'TRAINER_FEES', 'Trainer / guest faculty fees'
+        STAFF_WELFARE = 'STAFF_WELFARE', 'Staff welfare & refreshments'
+        RECRUITMENT = 'RECRUITMENT', 'Recruitment & hiring'
+        STAFF_TRAINING = 'STAFF_TRAINING', 'Staff training & certifications'
+        # Premises & utilities
+        RENT = 'RENT', 'Rent'
+        ELECTRICITY = 'ELECTRICITY', 'Electricity'
+        WATER = 'WATER', 'Water'
+        INTERNET = 'INTERNET', 'Internet & broadband'
+        PHONE = 'PHONE', 'Phone & mobile recharge'
+        MAINTENANCE = 'MAINTENANCE', 'Repairs & maintenance'
+        CLEANING = 'CLEANING', 'Cleaning & housekeeping'
+        SECURITY_SERVICES = 'SECURITY_SERVICES', 'Security services'
+        PROPERTY_TAX = 'PROPERTY_TAX', 'Property tax & municipal charges'
+        RENT_UTILITIES = 'RENT_UTILITIES', 'Rent & Utilities (older entries)'
+        # Office & admin
+        PETTY_CASH = 'PETTY_CASH', 'Petty cash'
+        STATIONERY = 'STATIONERY', 'Stationery & printing'
+        OFFICE_SUPPLIES = 'OFFICE_SUPPLIES', 'Office supplies & pantry'
+        COURIER = 'COURIER', 'Courier & postage'
+        SOFTWARE = 'SOFTWARE', 'Software & subscriptions'
+        HOSTING = 'HOSTING', 'Hosting, domain & cloud'
+        BANK_CHARGES = 'BANK_CHARGES', 'Bank charges & payment gateway fees'
+        INSURANCE = 'INSURANCE', 'Insurance'
+        # Training delivery
+        TRAINING_MATERIAL = 'TRAINING_MATERIAL', 'Training materials & kits'
+        EQUIPMENT = 'EQUIPMENT', 'Equipment & devices'
+        EQUIPMENT_REPAIR = 'EQUIPMENT_REPAIR', 'Equipment repair & spares'
+        CERTIFICATES = 'CERTIFICATES', 'Certificates & ID cards'
+        EVENTS = 'EVENTS', 'Workshops, events & seminars'
+        PARTNER_COMMISSION = 'PARTNER_COMMISSION', 'School / partner commission'
+        # Travel
         TRAVEL = 'TRAVEL', 'Travel'
-        EQUIPMENT = 'EQUIPMENT', 'Equipment'
-        RENT_UTILITIES = 'RENT_UTILITIES', 'Rent & Utilities'
-        OTHER = 'OTHER', 'Other'
+        FUEL = 'FUEL', 'Fuel'
+        VEHICLE_HIRE = 'VEHICLE_HIRE', 'Cab & vehicle hire'
+        ACCOMMODATION = 'ACCOMMODATION', 'Accommodation'
+        MEALS = 'MEALS', 'Food & meals on duty'
+        # Marketing
+        ADVERTISEMENT = 'ADVERTISEMENT', 'Advertisement'
+        DIGITAL_MARKETING = 'DIGITAL_MARKETING', 'Social media & digital marketing'
+        PRINT_MARKETING = 'PRINT_MARKETING', 'Banners, brochures & flyers'
+        # Finance, tax & legal
+        TAXES = 'TAXES', 'Taxes & GST'
+        PROFESSIONAL_FEES = 'PROFESSIONAL_FEES', 'Legal & accounting fees'
+        LICENCES = 'LICENCES', 'Licences, registrations & renewals'
+        LOAN_INTEREST = 'LOAN_INTEREST', 'Loan interest & EMI'
+        # Everything else
+        OTHER = 'OTHER', 'Others'
+
+    # How the dropdown is grouped when recording an expense. RENT_UTILITIES is left out: it only
+    # exists so older entries keep their label.
+    CATEGORY_GROUPS = [
+        ('People', ['SALARIES', 'TRAINER_FEES', 'STAFF_WELFARE', 'RECRUITMENT', 'STAFF_TRAINING']),
+        ('Premises & utilities', ['RENT', 'ELECTRICITY', 'WATER', 'INTERNET', 'PHONE', 'MAINTENANCE',
+                                  'CLEANING', 'SECURITY_SERVICES', 'PROPERTY_TAX']),
+        ('Office & admin', ['PETTY_CASH', 'STATIONERY', 'OFFICE_SUPPLIES', 'COURIER', 'SOFTWARE', 'HOSTING',
+                            'BANK_CHARGES', 'INSURANCE']),
+        ('Training delivery', ['TRAINING_MATERIAL', 'EQUIPMENT', 'EQUIPMENT_REPAIR', 'CERTIFICATES', 'EVENTS',
+                               'PARTNER_COMMISSION']),
+        ('Travel', ['TRAVEL', 'FUEL', 'VEHICLE_HIRE', 'ACCOMMODATION', 'MEALS']),
+        ('Marketing', ['ADVERTISEMENT', 'DIGITAL_MARKETING', 'PRINT_MARKETING']),
+        ('Finance, tax & legal', ['TAXES', 'PROFESSIONAL_FEES', 'LICENCES', 'LOAN_INTEREST']),
+        ('Other', ['OTHER']),
+    ]
+
+    @classmethod
+    def grouped_choices(cls):
+        labels = dict(cls.Category.choices)
+        labels['OTHER'] = 'Others (type the details in Notes)'
+        return [(group, [(key, labels[key]) for key in keys]) for group, keys in cls.CATEGORY_GROUPS]
 
     category = models.CharField(max_length=30, choices=Category.choices, db_index=True)
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     expense_date = models.DateField(default=timezone.localdate, db_index=True)
     paid_by = models.CharField(max_length=120, help_text='Person or account that paid.')
-    description = models.CharField(max_length=255, blank=True)
+    description = models.CharField(
+        max_length=500, blank=True,
+        help_text='Optional note. Required when the category is Others.',
+    )
     bill = models.FileField(
         upload_to='expense_bills/%Y/%m/',
         blank=True,

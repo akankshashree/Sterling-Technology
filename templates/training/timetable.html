@@ -37,7 +37,7 @@
                     {% endfor %}
                 </select>
             </div>
-            {% if request.user.is_director %}
+            {% if request.user.is_management %}
             <div class="col-sm-6 col-md-2">
                 <label class="form-label small fw-semibold mb-1">Trainer</label>
                 <select name="trainer" class="form-select form-select-sm">
@@ -106,7 +106,7 @@
                     <td class="text-end">
                         <div class="d-inline-flex gap-1">
                             <a href="{% url 'training:session_detail' s.pk %}" class="btn btn-sm btn-outline-navy">Open</a>
-                            {% if request.user.is_director %}
+                            {% if request.user.is_management %}
                             <a href="{% url 'training:session_edit' s.pk %}" class="btn btn-sm btn-outline-secondary">Edit</a>
                             {% endif %}
                         </div>

@@ -17,7 +17,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, Spacer
 
 from accounts.models import User
-from accounts.permissions import director_required, trainer_or_director_required
+from accounts.permissions import management_required, trainer_or_director_required
 from accounts.services import log_audit
 from core.excel_utils import build_excel_buffer
 from core.pdf_utils import build_pdf_response_buffer, styled_data_table
@@ -36,7 +36,7 @@ from training.services import (
 )
 
 
-@director_required
+@management_required
 def school_list_view(request):
     form = SchoolForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
@@ -52,7 +52,7 @@ def school_list_view(request):
     })
 
 
-@director_required
+@management_required
 def school_edit_view(request, pk):
     school = get_object_or_404(School, pk=pk)
     form = SchoolForm(request.POST or None, instance=school)
@@ -68,7 +68,7 @@ def school_edit_view(request, pk):
     })
 
 
-@director_required
+@management_required
 def course_list_view(request):
     form = CourseForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
@@ -84,7 +84,7 @@ def course_list_view(request):
     })
 
 
-@director_required
+@management_required
 def course_edit_view(request, pk):
     course = get_object_or_404(Course, pk=pk)
     form = CourseForm(request.POST or None, instance=course)
@@ -120,7 +120,7 @@ def my_sessions_view(request):
 @login_required
 def session_timetable_view(request):
     """TRN-07 / TRN-10: Calendar and timetable view by day, week, school, and trainer."""
-    if not (request.user.is_director or request.user.is_trainer):
+    if not (request.user.is_management or request.user.is_trainer):
         raise PermissionDenied('Only trainers and the Director can view the training timetable.')
 
     today = timezone.localdate()
@@ -136,7 +136,7 @@ def session_timetable_view(request):
         anchor_date = today
 
     qs = TrainingSession.objects.select_related('school', 'course').prefetch_related('assignments__trainer', 'log')
-    if not request.user.is_director:
+    if not request.user.is_management:
         qs = qs.filter(assignments__trainer=request.user).distinct()
 
     if mode == 'day':
@@ -246,7 +246,7 @@ def session_create_view(request):
 def session_edit_view(request, pk):
     session = get_object_or_404(TrainingSession, pk=pk)
     is_assigned = session.assignments.filter(trainer=request.user).exists()
-    if not (request.user.is_director or is_assigned or session.created_by_id == request.user.id):
+    if not (request.user.is_management or is_assigned or session.created_by_id == request.user.id):
         raise PermissionDenied('You do not have permission to edit this training session.')
     form = TrainingSessionForm(request.POST or None, instance=session)
     form.fields.pop('repeat_weeks', None)
@@ -299,7 +299,7 @@ def session_detail_view(request, pk):
         pk=pk,
     )
     is_assigned = session.assignments.filter(trainer=request.user).exists()
-    if not (request.user.is_director or is_assigned or session.created_by_id == request.user.id):
+    if not (request.user.is_management or is_assigned or session.created_by_id == request.user.id):
         raise PermissionDenied('You do not have access to this training session.')
 
     existing_log = getattr(session, 'log', None)
@@ -329,7 +329,7 @@ def session_detail_view(request, pk):
                 messages.success(request, 'Session log saved.')
                 return redirect('training:session_detail', pk=session.pk)
 
-        elif action == 'assign_substitute' and request.user.is_director:
+        elif action == 'assign_substitute' and request.user.is_management:
             sub_form = SubstituteTrainerForm(request.POST)
             if sub_form.is_valid():
                 sub_trainer = sub_form.cleaned_data['trainer']
@@ -365,7 +365,7 @@ def session_detail_view(request, pk):
     })
 
 
-@director_required
+@management_required
 def training_report_view(request):
     """TRN-12 / FIN-09: Sessions by trainer, school, month; missed/cancelled sessions; Excel & PDF export."""
     today = timezone.localdate()

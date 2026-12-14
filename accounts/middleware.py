@@ -38,7 +38,7 @@ class TwoFactorMiddleware:
     """
     1. Users who turned on 2FA must enter a code once per sign-in before
        they can reach anything else.
-    2. If REQUIRE_DIRECTOR_2FA is on, Directors without 2FA are sent to set it up.
+    2. If REQUIRE_DIRECTOR_2FA is on, Directors and Admins without 2FA are sent to set it up.
     """
 
     def __init__(self, get_response):
@@ -56,7 +56,7 @@ class TwoFactorMiddleware:
                     return redirect(url)
             elif (
                 settings.REQUIRE_DIRECTOR_2FA
-                and user.is_director
+                and user.is_management
                 and not user.totp_enabled
             ):
                 allowed = {

@@ -7,6 +7,10 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 
+# Roles that manage the academy. They have no personal attendance, leave, claims or payslips.
+MANAGEMENT_ROLES = ('DIRECTOR', 'ADMIN')
+
+
 class UserManager(BaseUserManager):
     """Custom manager supporting email/phone user creation."""
 
@@ -34,11 +38,12 @@ class UserManager(BaseUserManager):
 class User(AbstractBaseUser, PermissionsMixin):
     """
     Academy user account.
-    Roles are strictly Director or Employee; Trainers are Employees with is_trainer=True.
+    Roles are Director (owner), Admin (runs the academy, no finance) or Employee; Trainers are Employees with is_trainer=True.
     """
 
     class Role(models.TextChoices):
         DIRECTOR = 'DIRECTOR', 'Director'
+        ADMIN = 'ADMIN', 'Admin'
         EMPLOYEE = 'EMPLOYEE', 'Employee'
 
     email = models.EmailField(unique=True)
@@ -88,9 +93,21 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.role == self.Role.DIRECTOR
 
     @property
+    def is_admin(self):
+        return self.role == self.Role.ADMIN
+
+    @property
+    def is_management(self):
+        """Director or Admin: runs the academy day to day (approvals, staff, schedules, marking absent).
+        Only the Director (is_director) also sees expenses, finance and payroll."""
+        return self.role in MANAGEMENT_ROLES
+
+    @property
     def role_label(self):
         if self.is_director:
             return 'Director'
+        if self.is_admin:
+            return 'Admin'
         if self.is_trainer:
             return 'Trainer'
         return 'Employee'

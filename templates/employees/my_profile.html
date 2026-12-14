@@ -81,10 +81,10 @@
 
         <div class="card-sterling">
             <div class="card-header-sterling">
-                <h6><i class="bi bi-shield-check me-2"></i>{% if request.user.is_director %}Update Name, Phone or Designation{% else %}Request Restricted Profile Change{% endif %}</h6>
+                <h6><i class="bi bi-shield-check me-2"></i>{% if request.user.is_management %}Update Name, Phone or Designation{% else %}Request Restricted Profile Change{% endif %}</h6>
             </div>
             <div class="card-body-sterling">
-                {% if request.user.is_director %}
+                {% if request.user.is_management %}
                 <p class="small text-muted">As Director your changes are saved straight away. No approval is needed.</p>
                 {% else %}
                 <p class="small text-muted">Bank and PAN details can be entered once in the form on the left. After that, and for Name, Primary Phone or Designation, a change needs Director approval.</p>
@@ -93,7 +93,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="action" value="request_change">
                     {{ change_form.as_p }}
-                    <button type="submit" class="btn btn-sm btn-gold">{% if request.user.is_director %}Save Change{% else %}Submit Change Request{% endif %}</button>
+                    <button type="submit" class="btn btn-sm btn-gold">{% if request.user.is_management %}Save Change{% else %}Submit Change Request{% endif %}</button>
                 </form>
 
                 {% if change_requests %}

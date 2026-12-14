@@ -46,6 +46,8 @@
                     <td>
                         {% if p.user.is_director %}
                         <span class="badge badge-soft-gold">Director</span>
+                        {% elif p.user.is_admin %}
+                        <span class="badge badge-soft-info">Admin</span>
                         {% elif p.user.is_trainer %}
                         <span class="badge badge-soft-navy">Trainer</span>
                         {% else %}

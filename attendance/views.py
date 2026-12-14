@@ -1,16 +1,17 @@
 import calendar
-from datetime import datetime
+from datetime import datetime, timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.models import Notification, User
-from accounts.permissions import director_required, not_for_director
-from accounts.services import log_audit, notify_directors, notify_user
+from accounts.models import MANAGEMENT_ROLES, Notification, User
+from accounts.permissions import management_required, not_for_director
+from accounts.services import log_audit, notify_management, notify_user
 from attendance.forms import AttendanceCorrectionForm
 from attendance.models import AttendanceCorrectionRequest, AttendanceRecord
 from core.excel_utils import build_excel_buffer
@@ -21,14 +22,24 @@ def my_attendance_view(request):
     today = timezone.localdate()
     today_record = AttendanceRecord.objects.filter(employee=request.user, date=today).first()
     is_corr_post = request.method == 'POST' and request.POST.get('action') == 'request_correction'
-    correction_form = AttendanceCorrectionForm(request.POST if is_corr_post else None)
+    claim_date = request.GET.get('claim', '')
+    initial = {}
+    if claim_date:
+        try:
+            initial = {
+                'date': datetime.strptime(claim_date, '%Y-%m-%d').date(),
+                'reason': 'I was present on this day. Please review the absent mark.',
+            }
+        except ValueError:
+            claim_date = ''
+    correction_form = AttendanceCorrectionForm(request.POST if is_corr_post else None, initial=initial)
 
     if is_corr_post:
         if correction_form.is_valid():
             corr = correction_form.save(commit=False)
             corr.employee = request.user
             corr.save()
-            notify_directors(
+            notify_management(
                 title=f'Attendance correction: {request.user.full_name}',
                 message=f'{request.user.full_name} requested an attendance correction for {corr.date:%d-%m-%Y}.',
                 link='/attendance/corrections/',
@@ -40,7 +51,23 @@ def my_attendance_view(request):
 
     records = AttendanceRecord.objects.filter(employee=request.user)[:31]
     corrections = AttendanceCorrectionRequest.objects.filter(employee=request.user)[:10]
+    # Recent days a manager marked absent, with whether a claim is already waiting for that day.
+    claimed_dates = set(
+        AttendanceCorrectionRequest.objects.filter(
+            employee=request.user, status=AttendanceCorrectionRequest.Status.PENDING
+        ).values_list('date', flat=True)
+    )
+    absent_marks = [
+        {'record': r, 'claimed': r.date in claimed_dates}
+        for r in AttendanceRecord.objects.filter(
+            employee=request.user, status=AttendanceRecord.Status.ABSENT,
+            date__gte=today - timedelta(days=30),
+        ).order_by('-date')
+    ]
     return render(request, 'attendance/my_attendance.html', {
+        'absent_marks': absent_marks,
+        'claimed_dates': claimed_dates,
+        'claim_date': claim_date,
         'today_record': today_record,
         'today': today,
         'records': records,
@@ -55,6 +82,12 @@ def my_attendance_view(request):
 def check_in_view(request):
     today = timezone.localdate()
     now = timezone.now()
+    marked = AttendanceRecord.objects.filter(
+        employee=request.user, date=today, status=AttendanceRecord.Status.ABSENT, check_in__isnull=True
+    ).first()
+    if marked:
+        messages.error(request, 'You were marked absent today. If that is a mistake, send a claim below and it goes to the Director and Admin.')
+        return redirect(f"{reverse('attendance:my_attendance')}?claim={today.isoformat()}")
     rec, created = AttendanceRecord.objects.get_or_create(
         employee=request.user,
         date=today,
@@ -95,7 +128,7 @@ def check_out_view(request):
     return redirect('attendance:my_attendance')
 
 
-@director_required
+@management_required
 def staff_attendance_view(request):
     """ATT-03: Director sees daily and monthly attendance for all staff."""
     today = timezone.localdate()
@@ -104,9 +137,10 @@ def staff_attendance_view(request):
     view_mode = request.GET.get('mode', 'daily')
 
     # Directors are not tracked, so they are left out of the staff attendance sheet.
-    employees = User.objects.filter(is_active=True).exclude(role=User.Role.DIRECTOR).order_by('full_name')
+    employees = User.objects.filter(is_active=True).exclude(role__in=MANAGEMENT_ROLES).order_by('full_name')
     daily_rows = []
     monthly_rows = []
+    target_date = today
 
     if view_mode == 'monthly':
         try:
@@ -125,15 +159,16 @@ def staff_attendance_view(request):
                 'employee': emp,
                 'present_days': sum(1 for r in recs if r.status == AttendanceRecord.Status.PRESENT),
                 'half_days': sum(1 for r in recs if r.status == AttendanceRecord.Status.HALF_DAY),
+                'absent_days': sum(1 for r in recs if r.status == AttendanceRecord.Status.ABSENT),
                 'total_hours': round(sum((r.duration_hours or 0) for r in recs), 1),
             })
 
         if request.GET.get('export') == 'excel':
             buf = build_excel_buffer([{
                 'title': f'Attendance {year}-{month:02d}',
-                'headers': ['Employee', 'Role', 'Present Days', 'Half Days', 'Total Hours'],
+                'headers': ['Employee', 'Role', 'Present Days', 'Half Days', 'Absent Days', 'Total Hours'],
                 'rows': [
-                    [r['employee'].full_name, r['employee'].role_label, r['present_days'], r['half_days'], r['total_hours']]
+                    [r['employee'].full_name, r['employee'].role_label, r['present_days'], r['half_days'], r['absent_days'], r['total_hours']]
                     for r in monthly_rows
                 ],
             }])
@@ -161,11 +196,113 @@ def staff_attendance_view(request):
         'month_str': month_str,
         'daily_rows': daily_rows,
         'monthly_rows': monthly_rows,
+        'target_date': target_date,
+        'can_mark_absent': target_date <= today,
         'page_title': 'Staff Attendance',
     })
 
 
-@director_required
+@management_required
+@require_POST
+def mark_absent_view(request):
+    """Director or Admin marks a staff member absent for a day. The person is told at once
+    (in the app and by email) and can send a claim if it is a mistake."""
+    today = timezone.localdate()
+    try:
+        day = datetime.strptime(request.POST.get('date', ''), '%Y-%m-%d').date()
+    except ValueError:
+        day = today
+    back = f"{reverse('attendance:staff_attendance')}?mode=daily&date={day.isoformat()}"
+    emp = User.objects.filter(pk=request.POST.get('employee') or 0, is_active=True).first()
+    if emp is None:
+        messages.error(request, 'Please choose a staff member.')
+        return redirect(back)
+    if emp.is_management:
+        messages.error(request, 'Directors and Admins are not tracked for attendance.')
+        return redirect(back)
+    if day > today:
+        messages.error(request, 'You cannot mark someone absent for a future date.')
+        return redirect(back)
+
+    from leave.models import LeaveRequest
+    if LeaveRequest.objects.filter(employee=emp, status=LeaveRequest.Status.APPROVED,
+                                   from_date__lte=day, to_date__gte=day).exists():
+        messages.error(request, f'{emp.full_name} is on approved leave on {day:%d-%m-%Y}, so they cannot be marked absent.')
+        return redirect(back)
+
+    reason = (request.POST.get('reason', '') or '').strip()[:150]
+    with transaction.atomic():
+        rec, created = AttendanceRecord.objects.select_for_update().get_or_create(
+            employee=emp, date=day, defaults={'status': AttendanceRecord.Status.ABSENT},
+        )
+        if not created and rec.check_in:
+            messages.error(request, f'{emp.full_name} checked in on {day:%d-%m-%Y}. Use Attendance Corrections to change a recorded day.')
+            return redirect(back)
+        if not created and rec.status == AttendanceRecord.Status.ABSENT:
+            messages.info(request, f'{emp.full_name} is already marked absent on {day:%d-%m-%Y}.')
+            return redirect(back)
+        rec.status = AttendanceRecord.Status.ABSENT
+        rec.check_in = None
+        rec.check_out = None
+        rec.notes = (f'Marked absent by {request.user.full_name}' + (f': {reason}' if reason else ''))[:255]
+        rec.save()
+
+    log_audit(
+        request.user, 'ATTENDANCE_MARKED_ABSENT', 'AttendanceRecord', rec.pk,
+        f'{request.user.role_label} {request.user.full_name} marked {emp.full_name} absent on {day:%d-%m-%Y}.'
+        + (f' Reason: {reason}' if reason else ''),
+        request=request,
+    )
+    notify_user(
+        emp,
+        title=f'You were marked absent on {day:%d-%m-%Y}',
+        message=(f'{request.user.full_name} ({request.user.role_label}) marked you absent on {day:%d-%m-%Y}.'
+                 + (f' Reason: {reason}.' if reason else '')
+                 + ' If this is a mistake, open My Attendance and send a claim.'),
+        link=f"{reverse('attendance:my_attendance')}?claim={day.isoformat()}",
+        category=Notification.Category.ATTENDANCE,
+        send_email=True,
+    )
+    messages.success(request, f'{emp.full_name} was marked absent on {day:%d-%m-%Y} and has been notified.')
+    return redirect(back)
+
+
+@management_required
+@require_POST
+def unmark_absent_view(request):
+    """Take back an absent mark that was made by mistake."""
+    try:
+        day = datetime.strptime(request.POST.get('date', ''), '%Y-%m-%d').date()
+    except ValueError:
+        day = timezone.localdate()
+    back = f"{reverse('attendance:staff_attendance')}?mode=daily&date={day.isoformat()}"
+    rec = AttendanceRecord.objects.select_related('employee').filter(
+        employee_id=request.POST.get('employee') or 0, date=day,
+        status=AttendanceRecord.Status.ABSENT, check_in__isnull=True,
+    ).first()
+    if rec is None:
+        messages.error(request, 'That absent mark was not found.')
+        return redirect(back)
+    emp = rec.employee
+    rec.delete()
+    log_audit(
+        request.user, 'ATTENDANCE_ABSENT_REMOVED', 'AttendanceRecord', '',
+        f'{request.user.role_label} {request.user.full_name} removed the absent mark for {emp.full_name} on {day:%d-%m-%Y}.',
+        request=request,
+    )
+    notify_user(
+        emp,
+        title=f'Absent mark removed for {day:%d-%m-%Y}',
+        message=f'{request.user.full_name} removed the absent mark for {day:%d-%m-%Y}.',
+        link=reverse('attendance:my_attendance'),
+        category=Notification.Category.ATTENDANCE,
+        send_email=False,
+    )
+    messages.success(request, f'Absent mark removed for {emp.full_name}.')
+    return redirect(back)
+
+
+@management_required
 def correction_queue_view(request):
     status_filter = request.GET.get('status', AttendanceCorrectionRequest.Status.PENDING)
     qs = AttendanceCorrectionRequest.objects.select_related('employee', 'reviewed_by')
@@ -178,7 +315,7 @@ def correction_queue_view(request):
     })
 
 
-@director_required
+@management_required
 @require_POST
 def correction_decision_view(request, pk):
     corr = get_object_or_404(

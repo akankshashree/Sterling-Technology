@@ -1,6 +1,20 @@
 {% extends "base.html" %}
 {% load academy_tags %}
 {% block content %}
+{% for m in absent_marks %}
+<div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap gap-2 shadow-sm" role="alert">
+    <div>
+        <i class="bi bi-person-x me-2"></i>
+        You were marked <strong>absent on {{ m.record.date|ddmmyyyy }}</strong>.
+        <span class="small">{{ m.record.notes }}</span>
+    </div>
+    {% if m.claimed %}
+    <span class="badge badge-soft-warning">Claim sent, waiting for review</span>
+    {% else %}
+    <a href="?claim={{ m.record.date|date:'Y-m-d' }}#claimForm" class="btn btn-sm btn-outline-danger">This is a mistake: send a claim</a>
+    {% endif %}
+</div>
+{% endfor %}
 <div class="row g-4 mb-4">
     <!-- Today's Check-in / Check-out -->
     <div class="col-lg-5">
@@ -9,7 +23,12 @@
                 <h6><i class="bi bi-clock me-2"></i>Today's Attendance ({{ today|ddmmyyyy }})</h6>
             </div>
             <div class="card-body-sterling">
-                {% if not today_record or not today_record.check_in %}
+                {% if today_record and today_record.status == 'ABSENT' and not today_record.check_in %}
+                <div class="alert alert-danger small mb-0">
+                    <i class="bi bi-person-x me-1"></i>
+                    You were marked absent today. Check-in is closed. If that is a mistake, send a claim using the form on the right.
+                </div>
+                {% elif not today_record or not today_record.check_in %}
                 <form method="post" action="{% url 'attendance:check_in' %}" class="sterling-form">
                     {% csrf_token %}
                     <input type="hidden" name="lat" id="checkInLat">
@@ -55,7 +74,7 @@
     <div class="col-lg-7">
         <div class="card-sterling h-100">
             <div class="card-header-sterling">
-                <h6><i class="bi bi-pencil-square me-2"></i>Request Attendance Correction</h6>
+                <h6 id="claimForm"><i class="bi bi-pencil-square me-2"></i>Request Attendance Correction (claim)</h6>
             </div>
             <div class="card-body-sterling">
                 <form method="post" class="sterling-form">
@@ -87,7 +106,10 @@
                             <td class="tabular-nums">{{ r.check_in|time:"H:i"|default:"—" }}</td>
                             <td class="tabular-nums">{{ r.check_out|time:"H:i"|default:"—" }}</td>
                             <td class="tabular-nums">{{ r.duration_hours|default:"—" }}</td>
-                            <td><span class="badge badge-soft-navy">{{ r.get_status_display }}</span></td>
+                            <td>
+                                {% if r.status == 'ABSENT' %}<span class="badge badge-soft-danger">Absent</span>
+                                {% else %}<span class="badge badge-soft-navy">{{ r.get_status_display }}</span>{% endif %}
+                            </td>
                             <td class="small text-muted">{{ r.check_in_location|default:"—" }}</td>
                         </tr>
                         {% empty %}

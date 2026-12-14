@@ -13,9 +13,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.models import Notification, User
-from accounts.permissions import director_required, not_for_director
-from accounts.services import log_audit, notify_directors, notify_user
+from accounts.models import MANAGEMENT_ROLES, Notification, User
+from accounts.permissions import management_required, not_for_director
+from accounts.services import log_audit, notify_management, notify_user
 from core.excel_utils import build_excel_buffer
 from core.files import file_response
 from leave.forms import HolidayForm, LeaveApplyForm, LeaveTypeForm
@@ -67,7 +67,7 @@ def my_leaves_view(request):
             f'{request.user.full_name} applied for {leave_req.total_days}d {leave_req.leave_type.code} ({leave_req.from_date:%d-%m-%Y} to {leave_req.to_date:%d-%m-%Y}).',
             request=request,
         )
-        notify_directors(
+        notify_management(
             title=f'Leave request: {request.user.full_name}',
             message=f'{request.user.full_name} requested {leave_req.total_days} day(s) of {leave_req.type_label} from {leave_req.from_date:%d-%m-%Y} to {leave_req.to_date:%d-%m-%Y}.',
             link='/leave/approvals/',
@@ -114,7 +114,7 @@ def cancel_leave_view(request, pk):
     return redirect('leave:my_leaves')
 
 
-@director_required
+@management_required
 def leave_approval_queue_view(request):
     status_filter = request.GET.get('status', LeaveRequest.Status.PENDING)
     qs = LeaveRequest.objects.select_related('employee', 'leave_type', 'reviewed_by')
@@ -135,7 +135,7 @@ def leave_approval_queue_view(request):
     })
 
 
-@director_required
+@management_required
 @require_POST
 def leave_decision_view(request, pk):
     decision = request.POST.get('decision')
@@ -252,7 +252,7 @@ def leave_calendar_view(request):
     })
 
 
-@director_required
+@management_required
 def leave_report_view(request):
     """LEV-06: Per-employee total leaves taken, by type, with reasons, over any period."""
     today = timezone.localdate()
@@ -298,7 +298,7 @@ def leave_report_view(request):
         resp['Content-Disposition'] = 'attachment; filename="leave_report.xlsx"'
         return resp
 
-    employees = User.objects.filter(is_active=True).exclude(role=User.Role.DIRECTOR).order_by('full_name')
+    employees = User.objects.filter(is_active=True).exclude(role__in=MANAGEMENT_ROLES).order_by('full_name')
     return render(request, 'leave/report.html', {
         'requests': qs.order_by('-from_date'),
         'summary': summary,
@@ -310,7 +310,7 @@ def leave_report_view(request):
     })
 
 
-@director_required
+@management_required
 def leave_policy_view(request):
     """LEV-09: Configure leave types, yearly quotas, and holiday list."""
     type_form = LeaveTypeForm()
@@ -334,7 +334,7 @@ def leave_policy_view(request):
                 messages.success(request, f'Holiday "{h.name}" added.')
                 return redirect('leave:policy')
         elif action == 'sync_quotas':
-            for emp in User.objects.filter(is_active=True).exclude(role=User.Role.DIRECTOR):
+            for emp in User.objects.filter(is_active=True).exclude(role__in=MANAGEMENT_ROLES):
                 ensure_employee_balances(emp, today.year)
             messages.success(request, f'Initialized missing {today.year} leave balances for all active staff.')
             return redirect('leave:policy')
@@ -357,6 +357,6 @@ def leave_policy_view(request):
 @login_required
 def leave_attachment_download_view(request, pk):
     lr = get_object_or_404(LeaveRequest, pk=pk)
-    if not (request.user.is_director or lr.employee_id == request.user.id):
+    if not (request.user.is_management or lr.employee_id == request.user.id):
         raise PermissionDenied('You do not have permission to view this attachment.')
     return file_response(lr.attachment, 'Attachment not found.')

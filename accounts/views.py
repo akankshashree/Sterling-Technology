@@ -7,6 +7,7 @@ from django.contrib.auth import views as auth_views
 from django.core.cache import cache
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
@@ -23,7 +24,7 @@ from accounts import otp as otp_service
 from accounts import twofactor
 from accounts.forms import AccountCreateForm, CodeForm, DirectorResetPasswordForm, LoginForm, SafePasswordResetForm
 from accounts.models import AuditLog, LoginHistory, Notification, User
-from accounts.permissions import director_required
+from accounts.permissions import can_manage_account, director_required, management_required
 from accounts.services import get_client_ip, log_audit, notify_user
 
 logger = logging.getLogger(__name__)
@@ -202,7 +203,7 @@ def change_password_view(request):
     return render(request, 'accounts/change_password.html', {'form': form, 'page_title': 'Change Password'})
 
 
-@director_required
+@management_required
 def account_list_view(request):
     q = request.GET.get('q', '').strip()
     role = request.GET.get('role', '').strip()
@@ -211,12 +212,16 @@ def account_list_view(request):
         qs = qs.filter(Q(full_name__icontains=q) | Q(email__icontains=q) | Q(phone__icontains=q))
     if role == 'DIRECTOR':
         qs = qs.filter(role=User.Role.DIRECTOR)
+    elif role == 'ADMIN':
+        qs = qs.filter(role=User.Role.ADMIN)
     elif role == 'TRAINER':
         qs = qs.filter(role=User.Role.EMPLOYEE, is_trainer=True)
     elif role == 'EMPLOYEE':
         qs = qs.filter(role=User.Role.EMPLOYEE, is_trainer=False)
     paginator = Paginator(qs.distinct(), 25)
     page_obj = paginator.get_page(request.GET.get('page'))
+    for u in page_obj:
+        u.manageable = can_manage_account(request.user, u)
     return render(request, 'accounts/account_list.html', {
         'page_obj': page_obj,
         'q': q,
@@ -225,9 +230,9 @@ def account_list_view(request):
     })
 
 
-@director_required
+@management_required
 def account_create_view(request):
-    form = AccountCreateForm(request.POST or None)
+    form = AccountCreateForm(request.POST or None, actor=request.user)
     if request.method == 'POST' and form.is_valid():
         user = form.save()
         # Ensure EmployeeProfile exists for all staff
@@ -249,13 +254,15 @@ def account_create_view(request):
     })
 
 
-@director_required
+@management_required
 @require_POST
 def account_toggle_active_view(request, pk):
     target = get_object_or_404(User, pk=pk)
     if target.pk == request.user.pk:
-        messages.error(request, 'You cannot deactivate your own Director account.')
+        messages.error(request, 'You cannot deactivate your own account.')
         return redirect('accounts:account_list')
+    if not can_manage_account(request.user, target):
+        raise PermissionDenied('You cannot change this account.')
     target.is_active = not target.is_active
     target.save(update_fields=['is_active'])
     state = 'activated' if target.is_active else 'deactivated'
@@ -272,9 +279,11 @@ def account_toggle_active_view(request, pk):
     return redirect('accounts:account_list')
 
 
-@director_required
+@management_required
 def account_reset_password_view(request, pk):
     target = get_object_or_404(User, pk=pk)
+    if not can_manage_account(request.user, target):
+        raise PermissionDenied('You cannot change this account.')
     form = DirectorResetPasswordForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         target.set_password(form.cleaned_data['new_password'])
@@ -285,7 +294,7 @@ def account_reset_password_view(request, pk):
             'USER_PASSWORD_RESET',
             'User',
             target.pk,
-            f'Director reset password for {target.full_name}.',
+            f'{request.user.role_label} reset password for {target.full_name}.',
             request=request,
         )
         messages.success(request, f'Password reset for {target.full_name}.')
@@ -561,7 +570,7 @@ def two_factor_setup_view(request):
     })
 
 
-@director_required
+@management_required
 @require_POST
 def account_reset_2fa_view(request, pk):
     """A Director clears 2FA for someone who lost their phone and recovery codes."""
@@ -569,10 +578,12 @@ def account_reset_2fa_view(request, pk):
     if target.pk == request.user.pk:
         messages.error(request, 'Use the Two-Factor page to change your own settings.')
         return redirect('accounts:account_list')
+    if not can_manage_account(request.user, target):
+        raise PermissionDenied('You cannot change this account.')
     if target.totp_enabled:
         twofactor.disable_two_factor(target)
         log_audit(request.user, 'TWO_FACTOR_RESET_BY_DIRECTOR', 'User', target.pk,
-                  f'Director reset two-factor authentication for {target.full_name}.', request=request)
+                  f'{request.user.role_label} reset two-factor authentication for {target.full_name}.', request=request)
         notify_user(target, 'Two-factor authentication was reset',
                     'A Director reset your two-factor authentication. You can turn it on again from your account menu.',
                     category='GENERAL')

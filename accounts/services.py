@@ -83,3 +83,9 @@ def notify_directors(title, message, link='', category=Notification.Category.GEN
     directors = User.objects.filter(role=User.Role.DIRECTOR, is_active=True)
     for director in directors:
         notify_user(director, title, message, link=link, category=category, send_email=send_email)
+
+
+def notify_management(title, message, link='', category=Notification.Category.GENERAL, send_email=True):
+    """Notify every active Director and Admin (for approvals that both can action)."""
+    for person in User.objects.filter(role__in=[User.Role.DIRECTOR, User.Role.ADMIN], is_active=True):
+        notify_user(person, title, message, link=link, category=category, send_email=send_email)

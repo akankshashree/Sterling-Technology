@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, Spacer
 
-from accounts.models import Notification, User
+from accounts.models import MANAGEMENT_ROLES, Notification, User
 from accounts.permissions import director_required, not_for_director
 from accounts.services import log_audit, notify_user
 from core.excel_utils import build_excel_buffer
@@ -103,7 +103,8 @@ def expense_list_view(request):
         'expenses': qs[:100],
         'form': form,
         'cat_filter': cat_filter,
-        'categories': Expense.Category.choices,
+        'category_groups': Expense.grouped_choices(),
+        'legacy_category': (Expense.Category.RENT_UTILITIES.value, Expense.Category.RENT_UTILITIES.label),
         'page_title': 'Expenses',
     })
 
@@ -142,7 +143,7 @@ def salary_structures_view(request):
         messages.success(request, f'Salary structure saved for {emp.full_name}.')
         return redirect('finance:salary_structures')
 
-    structures = SalaryStructure.objects.select_related('employee').exclude(employee__role=User.Role.DIRECTOR)
+    structures = SalaryStructure.objects.select_related('employee').exclude(employee__role__in=MANAGEMENT_ROLES)
     return render(request, 'finance/salary_structures.html', {
         'structures': structures,
         'form': form,

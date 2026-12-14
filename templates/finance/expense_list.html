@@ -19,11 +19,18 @@
             <div class="card-header-sterling flex-wrap">
                 <h5><i class="bi bi-credit-card me-2"></i>Academy Expenses</h5>
                 <form method="get" class="d-flex gap-2" data-no-loader>
-                    <select name="category" class="form-select form-select-sm" style="width: 170px;" onchange="this.form.submit()">
+                    <select name="category" class="form-select form-select-sm" style="width: 220px;" onchange="this.form.submit()">
                         <option value="">All Categories</option>
-                        {% for val, lbl in categories %}
-                        <option value="{{ val }}" {% if cat_filter == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% for group, items in category_groups %}
+                        <optgroup label="{{ group }}">
+                            {% for val, lbl in items %}
+                            <option value="{{ val }}" {% if cat_filter == val %}selected{% endif %}>{{ lbl }}</option>
+                            {% endfor %}
+                        </optgroup>
                         {% endfor %}
+                        <optgroup label="Older entries">
+                            <option value="{{ legacy_category.0 }}" {% if cat_filter == legacy_category.0 %}selected{% endif %}>{{ legacy_category.1 }}</option>
+                        </optgroup>
                     </select>
                 </form>
             </div>
@@ -55,4 +62,24 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const cat = document.getElementById('id_category');
+    const note = document.getElementById('id_description');
+    if (!cat || !note) return;
+    const label = document.querySelector('label[for="id_description"]');
+    function sync() {
+        const other = cat.value === 'OTHER';
+        note.required = other;
+        if (label) label.textContent = other ? 'Please specify (required)' : 'Notes (optional)';
+        note.placeholder = other ? 'Say what this expense is for' : 'Optional note';
+        if (other) note.focus();
+    }
+    cat.addEventListener('change', sync);
+    sync();
+});
+</script>
 {% endblock %}

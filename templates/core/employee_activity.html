@@ -48,6 +48,7 @@
                     <div class="kpi-icon kpi-icon-amber"><i class="bi bi-calendar2-minus"></i></div>
                 </div>
             </div>
+            {% if show_claims %}
             <div class="col-sm-6 col-lg-3">
                 <div class="kpi-card">
                     <div>
@@ -58,6 +59,7 @@
                     <div class="kpi-icon kpi-icon-gold"><i class="bi bi-receipt"></i></div>
                 </div>
             </div>
+            {% endif %}
         </div>
 
         <div class="row g-4">
@@ -74,6 +76,7 @@
                     {% endfor %}
                 </ul>
             </div>
+            {% if show_claims %}
             <div class="col-lg-4">
                 <h6 class="fw-bold mb-2" style="color: var(--navy);">Recent Expense Claims</h6>
                 <ul class="list-group list-group-flush border rounded">
@@ -87,6 +90,7 @@
                     {% endfor %}
                 </ul>
             </div>
+            {% endif %}
             <div class="col-lg-4">
                 <h6 class="fw-bold mb-2" style="color: var(--navy);">Recent Training Sessions</h6>
                 <ul class="list-group list-group-flush border rounded">

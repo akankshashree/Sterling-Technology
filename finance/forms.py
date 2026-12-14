@@ -1,5 +1,5 @@
 from django import forms
-from accounts.models import User
+from accounts.models import MANAGEMENT_ROLES, User
 from finance.models import Expense, IncomeEntry, Payslip, SalaryStructure
 
 
@@ -18,10 +18,34 @@ class ExpenseForm(forms.ModelForm):
     class Meta:
         model = Expense
         fields = ['category', 'amount', 'expense_date', 'paid_by', 'description', 'bill']
+        labels = {'description': 'Notes (optional)'}
         widgets = {
             'expense_date': forms.DateInput(attrs={'type': 'date'}),
-            'description': forms.TextInput(attrs={'placeholder': 'Brief description'}),
+            'description': forms.Textarea(attrs={
+                'rows': 3, 'maxlength': 500,
+                'placeholder': 'Optional note. If you chose Others, say what this expense is for.',
+            }),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Grouped dropdown: People, Premises & utilities, Office & admin, ...
+        self.fields['category'].choices = [('', '--- Choose a category ---')] + Expense.grouped_choices()
+        self.fields['category'].widget.attrs['id'] = 'id_category'
+        self.fields['description'].widget.attrs['id'] = 'id_description'
+        # Older entries recorded as "Rent & Utilities" must still open and save.
+        if self.instance and self.instance.pk and self.instance.category == Expense.Category.RENT_UTILITIES:
+            self.fields['category'].choices += [(Expense.Category.RENT_UTILITIES.value,
+                                                 Expense.Category.RENT_UTILITIES.label)]
+
+    def clean(self):
+        cleaned = super().clean()
+        category = cleaned.get('category')
+        description = (cleaned.get('description') or '').strip()
+        cleaned['description'] = description
+        if category == Expense.Category.OTHER and not description:
+            self.add_error('description', 'Please write what this expense is for, because you chose Others.')
+        return cleaned
 
 
 class SalaryStructureForm(forms.ModelForm):
@@ -41,7 +65,7 @@ class SalaryStructureForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['employee'].queryset = (User.objects.filter(is_active=True)
-                                            .exclude(role=User.Role.DIRECTOR).order_by('full_name'))
+                                            .exclude(role__in=MANAGEMENT_ROLES).order_by('full_name'))
 
 
 class PayslipEditForm(forms.ModelForm):

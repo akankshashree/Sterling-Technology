@@ -11,6 +11,7 @@
                 <select name="role" class="form-select form-select-sm" style="width: 140px;">
                     <option value="">All Roles</option>
                     <option value="DIRECTOR" {% if role == 'DIRECTOR' %}selected{% endif %}>Director</option>
+                    <option value="ADMIN" {% if role == 'ADMIN' %}selected{% endif %}>Admin</option>
                     <option value="TRAINER" {% if role == 'TRAINER' %}selected{% endif %}>Trainer</option>
                     <option value="EMPLOYEE" {% if role == 'EMPLOYEE' %}selected{% endif %}>Employee</option>
                 </select>
@@ -49,6 +50,8 @@
                     <td>
                         {% if u.is_director %}
                         <span class="badge badge-soft-gold">Director</span>
+                        {% elif u.is_admin %}
+                        <span class="badge badge-soft-info">Admin</span>
                         {% elif u.is_trainer %}
                         <span class="badge badge-soft-navy">Trainer</span>
                         {% else %}
@@ -64,6 +67,7 @@
                     </td>
                     <td class="tabular-nums">{{ u.date_joined|date:"d-m-Y" }}</td>
                     <td class="text-end">
+                        {% if u.manageable %}
                         <div class="d-inline-flex gap-1">
                             <a href="{% url 'accounts:account_reset_password' u.pk %}" class="btn btn-sm btn-outline-secondary" title="Reset Password">
                                 <i class="bi bi-key"></i>
@@ -85,6 +89,7 @@
                             </form>
                             {% endif %}
                         </div>
+                        {% else %}<span class="text-muted small">Director only</span>{% endif %}
                     </td>
                 </tr>
                 {% empty %}
