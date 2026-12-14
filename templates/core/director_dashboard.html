@@ -1,15 +1,20 @@
 {% extends "base.html" %}
 {% load academy_tags %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-    <div>
-        <h2 class="h4 fw-bold mb-0" style="color: var(--navy);">Welcome back, {{ request.user.full_name }}</h2>
-        <div class="text-muted small">Academy overview for {{ today|ddmmyyyy }}</div>
-    </div>
-    <div class="d-flex gap-2 flex-wrap">
-        <a href="{% url 'training:session_create' %}" class="btn btn-sm btn-navy"><i class="bi bi-plus-lg me-1"></i> Schedule Session</a>
-        <a href="{% url 'accounts:account_create' %}" class="btn btn-sm btn-gold"><i class="bi bi-person-plus me-1"></i> Add Staff</a>
-        <a href="{% url 'finance:profit_loss' %}" class="btn btn-sm btn-outline-navy"><i class="bi bi-pie-chart me-1"></i> P&amp;L Report</a>
+<div class="hero-banner mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div style="max-width: 40rem;">
+            <div class="hero-eyebrow">Academy overview &bull; {{ today|ddmmyyyy }}</div>
+            <h2 class="h3 mt-1 mb-2">Welcome back, {{ request.user.full_name }}.
+                {% if total_pending %}<mark>{{ total_pending }} approval{{ total_pending|pluralize }}</mark> waiting for you.{% else %}Nothing is waiting for approval.{% endif %}
+            </h2>
+            <p class="hero-sub mb-0 small">{{ present_today }} present today &bull; {{ on_leave_today }} on leave &bull; {{ sessions_today|length }} session{{ sessions_today|length|pluralize }} scheduled today</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{% url 'training:session_create' %}" class="btn btn-gold"><i class="bi bi-plus-lg me-1"></i> Schedule Session</a>
+            <a href="{% url 'accounts:account_create' %}" class="btn btn-outline-light"><i class="bi bi-person-plus me-1"></i> Add Staff</a>
+            <a href="{% url 'finance:profit_loss' %}" class="btn btn-outline-light"><i class="bi bi-pie-chart me-1"></i> P&amp;L Report</a>
+        </div>
     </div>
 </div>
 
@@ -26,7 +31,7 @@
         </div>
     </div>
     <div class="col-sm-6 col-xl-3">
-        <div class="kpi-card">
+        <div class="kpi-card{% if total_pending %} kpi-highlight{% endif %}">
             <div>
                 <div class="kpi-label">Pending Approvals</div>
                 <div class="kpi-value tabular-nums">{{ total_pending }}</div>
@@ -163,7 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     {{ pnl.pending_income|default:0 }},
                     {{ pnl.total_expenses|default:0 }}
                 ],
-                backgroundColor: ['#0B1F4B', '#C9A227', '#DC2626'],
+                backgroundColor: ['#2457F5', '#FFC62E', '#C9D8FF'],
                 borderRadius: 6,
             }]
         },

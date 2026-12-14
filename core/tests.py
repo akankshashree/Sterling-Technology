@@ -96,7 +96,10 @@ class SterlingAcademyEndToEndTests(TestCase):
 
     def test_leave_workflow_and_calendar_and_report(self):
         self.client.force_login(self.trainer)
-        target_day = date(2026, 12, 14)
+        # A working day at least 3 days ahead (leave needs one day's notice)
+        target_day = timezone.localdate() + timedelta(days=3)
+        while target_day.weekday() >= 5:
+            target_day += timedelta(days=1)
         self.client.post(reverse('leave:my_leaves'), {
             'leave_type': self.leave_type_paid.pk,
             'from_date': target_day.isoformat(),

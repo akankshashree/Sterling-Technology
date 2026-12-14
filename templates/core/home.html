@@ -12,84 +12,165 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="{% static 'css/sterling.css' %}" rel="stylesheet">
-    <style>
-        .hero-section {
-            background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy) 60%, #173A7A 100%);
-            color: #FFFFFF;
-            padding: 4.5rem 0 4rem;
-            border-bottom: 4px solid var(--gold);
-        }
-        .portal-card {
-            background: #FFFFFF;
-            border: 1px solid var(--border-color);
-            border-radius: 14px;
-            padding: 2rem;
-            box-shadow: var(--shadow-md);
-            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-            height: 100%;
-        }
-        .portal-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 14px 30px rgba(11, 31, 75, 0.14);
-            border-color: var(--gold);
-        }
-        .program-pill {
-            background: #FFFFFF;
-            border: 1px solid var(--border-color);
-            border-radius: 10px;
-            padding: 1.25rem;
-            height: 100%;
-        }
-    </style>
 </head>
 <body>
 
 <!-- Top Navigation -->
-<nav class="navbar navbar-expand-lg bg-white border-bottom sticky-top py-2">
+<nav class="navbar navbar-expand-lg home-nav border-bottom sticky-top py-2">
     <div class="container">
         <a class="navbar-brand d-flex align-items-center gap-2" href="{% url 'core:dashboard' %}">
             <img src="{% static 'img/logo.png' %}" alt="Sterling AI Academy" style="height: 38px; width: auto;">
             <div class="lh-1">
                 <div class="fw-bold" style="color: var(--navy); font-size: 1rem;">Sterling AI Academy</div>
-                <div style="color: var(--gold-hover); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em;">STERLING AI TECHNOLOGIES</div>
+                <div style="color: var(--gold-ink); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; margin-top: 3px;">STERLING AI TECHNOLOGIES</div>
             </div>
         </a>
+        <div class="d-none d-lg-flex gap-4 small fw-semibold mx-auto">
+            <a href="#features" class="text-decoration-none" style="color: var(--text-muted);">What it does</a>
+            <a href="#how" class="text-decoration-none" style="color: var(--text-muted);">How it works</a>
+            <a href="#programs" class="text-decoration-none" style="color: var(--text-muted);">Programs</a>
+            <a href="#security" class="text-decoration-none" style="color: var(--text-muted);">Security</a>
+        </div>
         <div class="d-flex gap-2 flex-wrap">
-            <a href="{% url 'accounts:login' %}?role=director" class="btn btn-sm btn-outline-navy">Director Login</a>
-            <a href="{% url 'accounts:login' %}?role=employee" class="btn btn-sm btn-navy">Employee Login</a>
-            {% if ALLOW_SELF_REGISTRATION %}<a href="{% url 'accounts:register' %}" class="btn btn-sm btn-gold">Create Account</a>{% endif %}
+            <a href="{% url 'accounts:login' %}?role=director" class="btn btn-sm btn-outline-navy">Director login</a>
+            <a href="{% url 'accounts:login' %}?role=employee" class="btn btn-sm btn-navy">Employee login</a>
+            {% if ALLOW_SELF_REGISTRATION %}<a href="{% url 'accounts:register' %}" class="btn btn-sm btn-gold">Create account</a>{% endif %}
         </div>
     </div>
 </nav>
 
 <!-- Hero -->
-<section class="hero-section">
+<section class="home-hero">
     <div class="container">
-        <div class="row align-items-center g-4">
-            <div class="col-lg-7">
-                <span class="badge rounded-pill px-3 py-2 mb-3" style="background: rgba(201, 162, 39, 0.2); color: var(--gold); border: 1px solid rgba(201, 162, 39, 0.45);">
-                    Sterling AI Technologies &bull; Academy &amp; School Operations
-                </span>
-                <h1 class="display-5 fw-bold mb-3">Empowering Future-Ready AI Talent &amp; School Programs</h1>
-                <p class="lead text-white-50 mb-4">
-                    Practical, industry-aligned training in Agentic AI, Workflow Automation, Data Analytics, Power BI, and Cybersecurity — managed through one unified academy operations portal.
+        <div class="row align-items-center g-5">
+            <div class="col-lg-6">
+                <span class="home-eyebrow mb-3">Academy &amp; school operations</span>
+                <h1 class="display-5 mb-3">One place to run <mark>your academy</mark>, your team and your school programs.</h1>
+                <p class="lead mb-4" style="color: #DCE6FF;">
+                    Attendance, leave, training sessions, expense claims and payroll for Sterling AI Technologies, all in one secure portal that works on phone and desktop.
                 </p>
                 <div class="d-flex flex-wrap gap-3">
-                    <a href="#portals" class="btn btn-gold px-4 py-2">Choose Your Portal <i class="bi bi-arrow-down-short"></i></a>
-                    <a href="#programs" class="btn btn-outline-light px-4 py-2">Explore Programs</a>
+                    <a href="#portals" class="btn btn-gold px-4 py-2">Sign in to your portal <i class="bi bi-arrow-right ms-1"></i></a>
+                    <a href="#features" class="btn btn-outline-light px-4 py-2 fw-semibold">See what it does</a>
+                </div>
+                <div class="d-flex flex-wrap gap-4 mt-4 small" style="color: #C9D8FF;">
+                    <span><i class="bi bi-shield-lock me-1"></i>Two-factor sign-in</span>
+                    <span><i class="bi bi-people me-1"></i>Role-based access</span>
+                    <span><i class="bi bi-journal-check me-1"></i>Every action logged</span>
                 </div>
             </div>
-            <div class="col-lg-5">
-                <div class="p-4 rounded-4" style="background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);">
-                    <h6 class="fw-bold text-uppercase small mb-3" style="color: var(--gold); letter-spacing: 0.06em;">What This Portal Manages</h6>
-                    <ul class="list-unstyled mb-0 d-flex flex-column gap-2 small text-white-75">
-                        <li><i class="bi bi-check-circle-fill text-warning me-2"></i>Staff Directory, Onboarding &amp; Document Vault</li>
-                        <li><i class="bi bi-check-circle-fill text-warning me-2"></i>Daily Attendance, GPS Check-in &amp; Corrections</li>
-                        <li><i class="bi bi-check-circle-fill text-warning me-2"></i>Leave Management, Balances &amp; Trainer Conflict Alerts</li>
-                        <li><i class="bi bi-check-circle-fill text-warning me-2"></i>School Partnerships, Timetables &amp; Session Delivery Logs</li>
-                        <li><i class="bi bi-check-circle-fill text-warning me-2"></i>Expense Claims, Monthly Payroll, Payslips &amp; P&amp;L Reports</li>
-                    </ul>
+            <div class="col-lg-6">
+                <!-- Product peek: a small sample of the portal -->
+                <div class="peek-card">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div class="fw-bold" style="color: var(--navy);">A glance at your day</div>
+                        <span class="badge badge-soft-muted">Sample view</span>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-4"><div class="peek-stat"><div class="n">18</div><div class="l">Present</div></div></div>
+                        <div class="col-4"><div class="peek-stat"><div class="n">7</div><div class="l">Sessions</div></div></div>
+                        <div class="col-4"><div class="peek-stat glow"><div class="n">6</div><div class="l">To approve</div></div></div>
+                    </div>
+                    <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex align-items-center gap-2 p-2 rounded-3" style="background: var(--bg-page);">
+                            <i class="bi bi-calendar2-check" style="color: var(--blue);"></i>
+                            <span class="flex-grow-1"><strong>Casual leave</strong> request from a trainer</span>
+                            <span class="badge bg-warning text-dark rounded-pill">Pending</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 p-2 rounded-3" style="background: var(--bg-page);">
+                            <i class="bi bi-easel" style="color: var(--blue);"></i>
+                            <span class="flex-grow-1"><strong>Robotics Level 1</strong> at a partner school, 10:00</span>
+                            <span class="badge badge-soft-info rounded-pill">Scheduled</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 p-2 rounded-3" style="background: var(--bg-page);">
+                            <i class="bi bi-receipt" style="color: var(--blue);"></i>
+                            <span class="flex-grow-1"><strong>Travel claim</strong> submitted with receipt</span>
+                            <span class="badge badge-soft-success rounded-pill">Approved</span>
+                        </div>
+                    </div>
                 </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Trust strip -->
+<section class="trust-strip">
+    <div class="container">
+        <div class="row g-3">
+            <div class="col-6 col-lg-3"><div class="trust-item"><i class="bi bi-person-lock"></i><div><div class="fw-bold small" style="color: var(--navy);">Invite-only</div><div class="small text-muted">Accounts are created by your Director.</div></div></div></div>
+            <div class="col-6 col-lg-3"><div class="trust-item"><i class="bi bi-shield-check"></i><div><div class="fw-bold small" style="color: var(--navy);">Two-factor ready</div><div class="small text-muted">Authenticator app codes at sign-in.</div></div></div></div>
+            <div class="col-6 col-lg-3"><div class="trust-item"><i class="bi bi-journal-text"></i><div><div class="fw-bold small" style="color: var(--navy);">Full audit trail</div><div class="small text-muted">Approvals and changes are recorded.</div></div></div></div>
+            <div class="col-6 col-lg-3"><div class="trust-item"><i class="bi bi-phone"></i><div><div class="fw-bold small" style="color: var(--navy);">Phone friendly</div><div class="small text-muted">Check in and apply from anywhere.</div></div></div></div>
+        </div>
+    </div>
+</section>
+
+<!-- Features -->
+<section id="features" class="py-5 mt-4">
+    <div class="container">
+        <div class="text-center mb-4">
+            <div class="section-eyebrow">What it does</div>
+            <h2 class="h3 fw-bold" style="color: var(--navy);">Everything the academy runs on, together</h2>
+            <p class="text-muted">Each part works on its own and connects to the rest, so nothing is typed twice.</p>
+        </div>
+        <div class="row g-3">
+            <div class="col-md-6 col-lg-4"><div class="feature-card">
+                <div class="kpi-icon kpi-icon-navy"><i class="bi bi-person-badge"></i></div>
+                <h3 class="h6 fw-bold" style="color: var(--navy);">Staff directory &amp; documents</h3>
+                <p class="small text-muted mb-0">Profiles, designations, joining dates and a document vault. Employees keep their own contact and bank details up to date.</p>
+            </div></div>
+            <div class="col-md-6 col-lg-4"><div class="feature-card">
+                <div class="kpi-icon kpi-icon-navy"><i class="bi bi-geo-alt"></i></div>
+                <h3 class="h6 fw-bold" style="color: var(--navy);">Attendance &amp; GPS check-in</h3>
+                <p class="small text-muted mb-0">Daily check-in and check-out, with corrections sent to the Director for approval.</p>
+            </div></div>
+            <div class="col-md-6 col-lg-4"><div class="feature-card">
+                <div class="kpi-icon kpi-icon-navy"><i class="bi bi-calendar2-check"></i></div>
+                <h3 class="h6 fw-bold" style="color: var(--navy);">Leave &amp; holidays</h3>
+                <p class="small text-muted mb-0">Casual and sick leave balances, a one day notice rule, a team calendar, and clashes flagged when trainers are booked.</p>
+            </div></div>
+            <div class="col-md-6 col-lg-4"><div class="feature-card">
+                <div class="kpi-icon kpi-icon-navy"><i class="bi bi-easel"></i></div>
+                <h3 class="h6 fw-bold" style="color: var(--navy);">Training &amp; schools</h3>
+                <p class="small text-muted mb-0">Schedule sessions at partner schools, pick the school on a map, assign trainers and keep a delivery log.</p>
+            </div></div>
+            <div class="col-md-6 col-lg-4"><div class="feature-card">
+                <div class="kpi-icon kpi-icon-navy"><i class="bi bi-receipt"></i></div>
+                <h3 class="h6 fw-bold" style="color: var(--navy);">Expense claims</h3>
+                <p class="small text-muted mb-0">Submit a claim with a receipt, track its status and get notified when it is decided.</p>
+            </div></div>
+            <div class="col-md-6 col-lg-4"><div class="feature-card">
+                <div class="kpi-icon kpi-icon-gold"><i class="bi bi-currency-rupee"></i></div>
+                <h3 class="h6 fw-bold" style="color: var(--navy);">Payroll &amp; reports</h3>
+                <p class="small text-muted mb-0">Monthly salary runs, downloadable payslips, income and expense records and profit and loss reports.</p>
+            </div></div>
+        </div>
+    </div>
+</section>
+
+<!-- How it works -->
+<section id="how" class="py-5 bg-white border-top border-bottom">
+    <div class="container">
+        <div class="text-center mb-4">
+            <div class="section-eyebrow">How it works</div>
+            <h2 class="h3 fw-bold" style="color: var(--navy);">From invite to payslip in three steps</h2>
+        </div>
+        <div class="row g-4">
+            <div class="col-md-4 text-center">
+                <span class="step-num mb-3">1</span>
+                <h3 class="h6 fw-bold" style="color: var(--navy);">Get your account</h3>
+                <p class="small text-muted">Your Director creates your account and role. You sign in and finish your profile.</p>
+            </div>
+            <div class="col-md-4 text-center">
+                <span class="step-num mb-3">2</span>
+                <h3 class="h6 fw-bold" style="color: var(--navy);">Do your day here</h3>
+                <p class="small text-muted">Check in, apply for leave, see your timetable, log sessions and submit claims.</p>
+            </div>
+            <div class="col-md-4 text-center">
+                <span class="step-num mb-3">3</span>
+                <h3 class="h6 fw-bold" style="color: var(--navy);">Approved and paid</h3>
+                <p class="small text-muted">The Director approves in one tap, you are notified, and payslips appear every month.</p>
             </div>
         </div>
     </div>
@@ -101,15 +182,16 @@
         {% if no_users_exist %}
         <div class="alert alert-warning border-warning shadow-sm d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
             <div>
-                <strong><i class="bi bi-stars me-1"></i> First-Time Setup:</strong> No user accounts exist in the database yet. Create your initial Director account to get started.
+                <strong><i class="bi bi-stars me-1"></i> First-time setup:</strong> No user accounts exist in the database yet. Create your initial Director account to get started.
             </div>
-            <a href="{% url 'accounts:initial_setup' %}" class="btn btn-sm btn-navy">Create Director Account</a>
+            <a href="{% url 'accounts:initial_setup' %}" class="btn btn-sm btn-navy">Create Director account</a>
         </div>
         {% endif %}
 
         <div class="text-center mb-4">
-            <h2 class="h3 fw-bold" style="color: var(--navy);">Select Your Portal to Sign In</h2>
-            <p class="text-muted">Choose your role below to access your Sterling AI Academy workspace.</p>
+            <div class="section-eyebrow">Sign in</div>
+            <h2 class="h3 fw-bold" style="color: var(--navy);">Choose your portal</h2>
+            <p class="text-muted">Pick your role to open your Sterling AI Academy workspace.</p>
         </div>
 
         <div class="row g-4 justify-content-center">
@@ -119,16 +201,17 @@
                         <div class="kpi-icon kpi-icon-gold"><i class="bi bi-shield-check"></i></div>
                         <div>
                             <h3 class="h5 fw-bold mb-0" style="color: var(--navy);">Director Portal</h3>
-                            <span class="small text-muted">Leadership &amp; Academy Administration</span>
+                            <span class="small text-muted">Leadership &amp; academy administration</span>
                         </div>
                     </div>
-                    <p class="text-muted small flex-grow-1">
-                        Access the executive dashboard, approve leave/claims/attendance requests, manage staff accounts, schedule school training sessions, run monthly payroll, and export P&amp;L statements.
-                    </p>
+                    <ul class="small text-muted flex-grow-1 ps-3">
+                        <li>See the whole academy on one dashboard</li>
+                        <li>Approve leave, claims and corrections</li>
+                        <li>Create accounts and choose roles</li>
+                        <li>Schedule sessions, run payroll, export reports</li>
+                    </ul>
                     <div class="d-flex gap-2 mt-2">
-                        <a href="{% url 'accounts:login' %}?role=director" class="btn btn-gold flex-grow-1 py-2">
-                            Sign In <i class="bi bi-arrow-right ms-1"></i>
-                        </a>
+                        <a href="{% url 'accounts:login' %}?role=director" class="btn btn-gold flex-grow-1 py-2">Sign in <i class="bi bi-arrow-right ms-1"></i></a>
                     </div>
                 </div>
             </div>
@@ -139,19 +222,18 @@
                         <div class="kpi-icon kpi-icon-navy"><i class="bi bi-person-workspace"></i></div>
                         <div>
                             <h3 class="h5 fw-bold mb-0" style="color: var(--navy);">Employee &amp; Trainer Portal</h3>
-                            <span class="small text-muted">Staff &amp; Faculty Workspace</span>
+                            <span class="small text-muted">Staff &amp; faculty workspace</span>
                         </div>
                     </div>
-                    <p class="text-muted small flex-grow-1">
-                        Check in/out for daily attendance, view leave balances and apply for leave, check assigned school training timetables, log session deliveries, submit expense claims, and download payslips.
-                    </p>
+                    <ul class="small text-muted flex-grow-1 ps-3">
+                        <li>Check in and out, see your attendance</li>
+                        <li>Apply for leave and watch your balance</li>
+                        <li>View school timetables and log sessions</li>
+                        <li>Submit claims and download payslips</li>
+                    </ul>
                     <div class="d-flex gap-2 mt-2">
-                        <a href="{% url 'accounts:login' %}?role=employee" class="btn btn-navy flex-grow-1 py-2">
-                            Sign In <i class="bi bi-arrow-right ms-1"></i>
-                        </a>
-                        {% if ALLOW_SELF_REGISTRATION %}<a href="{% url 'accounts:register' %}" class="btn btn-outline-navy py-2">
-                            Create Account
-                        </a>{% endif %}
+                        <a href="{% url 'accounts:login' %}?role=employee" class="btn btn-navy flex-grow-1 py-2">Sign in <i class="bi bi-arrow-right ms-1"></i></a>
+                        {% if ALLOW_SELF_REGISTRATION %}<a href="{% url 'accounts:register' %}" class="btn btn-outline-navy py-2">Create account</a>{% endif %}
                     </div>
                 </div>
             </div>
@@ -159,42 +241,66 @@
     </div>
 </section>
 
-<!-- Programs Overview (inspired by sterlingaitech.com) -->
+<!-- Programs -->
 <section id="programs" class="py-5 bg-white border-top">
     <div class="container">
         <div class="text-center mb-4">
-            <h2 class="h4 fw-bold" style="color: var(--navy);">Core Academy &amp; School Training Tracks</h2>
+            <div class="section-eyebrow">Programs</div>
+            <h2 class="h3 fw-bold" style="color: var(--navy);">Core academy &amp; school training tracks</h2>
             <p class="text-muted small">Practical, job-ready programs delivered across partner schools and our Kochi training centre.</p>
         </div>
         <div class="row g-3">
-            <div class="col-md-4">
-                <div class="program-pill">
-                    <i class="bi bi-robot fs-4" style="color: var(--gold-hover);"></i>
-                    <h6 class="fw-bold mt-2" style="color: var(--navy);">Agentic AI &amp; Automation</h6>
-                    <p class="small text-muted mb-0">Workflow automation, LLM APIs, prompt engineering, and no-code/low-code AI systems.</p>
-                </div>
+            <div class="col-md-4"><div class="feature-card">
+                <div class="kpi-icon kpi-icon-navy"><i class="bi bi-robot"></i></div>
+                <h6 class="fw-bold" style="color: var(--navy);">Agentic AI &amp; automation</h6>
+                <p class="small text-muted mb-0">Workflow automation, LLM APIs, prompt engineering, and no-code/low-code AI systems.</p>
+            </div></div>
+            <div class="col-md-4"><div class="feature-card">
+                <div class="kpi-icon kpi-icon-navy"><i class="bi bi-bar-chart-steps"></i></div>
+                <h6 class="fw-bold" style="color: var(--navy);">Power BI &amp; Excel with AI</h6>
+                <p class="small text-muted mb-0">Interactive business intelligence dashboards, automated analytics, and modern data storytelling.</p>
+            </div></div>
+            <div class="col-md-4"><div class="feature-card">
+                <div class="kpi-icon kpi-icon-navy"><i class="bi bi-shield-lock"></i></div>
+                <h6 class="fw-bold" style="color: var(--navy);">Cybersecurity &amp; school tech</h6>
+                <p class="small text-muted mb-0">Hands-on security fundamentals, cloud computing, and campus-integrated AI workshops.</p>
+            </div></div>
+        </div>
+    </div>
+</section>
+
+<!-- Security -->
+<section id="security" class="security-band py-5">
+    <div class="container">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-5">
+                <div class="section-eyebrow" style="color: #FFE08A;">Security</div>
+                <h2 class="h3 fw-bold">Built to keep staff and school data safe</h2>
+                <p style="color: #C9D8FF;" class="mb-0">Sensitive details stay protected and every important action leaves a record.</p>
             </div>
-            <div class="col-md-4">
-                <div class="program-pill">
-                    <i class="bi bi-bar-chart-steps fs-4" style="color: var(--gold-hover);"></i>
-                    <h6 class="fw-bold mt-2" style="color: var(--navy);">Power BI &amp; Excel with AI</h6>
-                    <p class="small text-muted mb-0">Interactive business intelligence dashboards, automated analytics, and modern data storytelling.</p>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="program-pill">
-                    <i class="bi bi-shield-lock fs-4" style="color: var(--gold-hover);"></i>
-                    <h6 class="fw-bold mt-2" style="color: var(--navy);">Cybersecurity &amp; School Tech</h6>
-                    <p class="small text-muted mb-0">Hands-on security fundamentals, cloud computing, and campus-integrated AI workshops.</p>
+            <div class="col-lg-7">
+                <div class="row g-3 small">
+                    <div class="col-sm-6"><i class="bi bi-check-circle-fill tick me-2"></i>Invite-only accounts, no public sign-up</div>
+                    <div class="col-sm-6"><i class="bi bi-check-circle-fill tick me-2"></i>Two-factor codes for sign-in</div>
+                    <div class="col-sm-6"><i class="bi bi-check-circle-fill tick me-2"></i>Sign-in locks after repeated wrong attempts</div>
+                    <div class="col-sm-6"><i class="bi bi-check-circle-fill tick me-2"></i>Strong password hashing</div>
+                    <div class="col-sm-6"><i class="bi bi-check-circle-fill tick me-2"></i>Audit log of approvals and changes</div>
+                    <div class="col-sm-6"><i class="bi bi-check-circle-fill tick me-2"></i>Roles: each person sees only their own area</div>
                 </div>
             </div>
         </div>
     </div>
 </section>
 
-<footer class="py-4 border-top text-center small text-muted">
-    <div class="container">
-        &copy; {% now "Y" %} Sterling AI Technologies &bull; Sterling AI Academy Operations Portal
+<footer class="home-footer py-4">
+    <div class="container d-flex flex-wrap justify-content-between gap-3 small text-muted">
+        <div>&copy; {% now "Y" %} Sterling AI Technologies &bull; Sterling AI Academy Operations Portal</div>
+        <div class="d-flex gap-3">
+            <a href="#features">What it does</a>
+            <a href="#how">How it works</a>
+            <a href="{% url 'accounts:login' %}?role=director">Director login</a>
+            <a href="{% url 'accounts:login' %}?role=employee">Employee login</a>
+        </div>
     </div>
 </footer>
 
