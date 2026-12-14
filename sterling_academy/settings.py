@@ -1,4 +1,5 @@
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -119,6 +120,13 @@ MIDDLEWARE = [
     # Must be last: returns the lockout response after too many failed logins.
     "axes.middleware.AxesMiddleware",
 ]
+
+# On a developer PC (DEBUG on) let Django serve /static/ straight from the
+# project's static folders. Otherwise WhiteNoise would serve an old generated
+# copy from `staticfiles/` and CSS or JS edits would seem to do nothing.
+# Only for `manage.py runserver`: gunicorn on Render keeps WhiteNoise either way.
+if DEBUG and "runserver" in sys.argv:
+    MIDDLEWARE.remove("whitenoise.middleware.WhiteNoiseMiddleware")
 
 
 # --------------------------------------------------
@@ -255,7 +263,7 @@ USE_TZ = True
 # STATIC AND MEDIA FILES
 # --------------------------------------------------
 # Expected layout in the repo:
-#   static/css/sterling.css
+#   static/css/sterling-v2.css
 #   static/img/logo.png
 #   static/img/favicon.png
 # (or the same paths inside an app's own static/ folder)
