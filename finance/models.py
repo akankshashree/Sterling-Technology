@@ -13,8 +13,21 @@ class IncomeEntry(models.Model):
         PENDING = 'PENDING', 'Pending'
         RECEIVED = 'RECEIVED', 'Received'
 
-    school = models.ForeignKey('training.School', on_delete=models.PROTECT, related_name='income_entries')
-    course = models.ForeignKey('training.Course', on_delete=models.PROTECT, related_name='income_entries')
+    class IncomeType(models.TextChoices):
+        IN_SCHOOL = 'IN_SCHOOL', 'In-school session'
+        ONLINE = 'ONLINE', 'Online session'
+        WORKSHOP = 'WORKSHOP', 'Workshop / event'
+        INDIVIDUAL = 'INDIVIDUAL', 'Individual student fees'
+        OTHER = 'OTHER', 'Others'
+
+    income_type = models.CharField(max_length=20, choices=IncomeType.choices,
+                                   default=IncomeType.IN_SCHOOL, db_index=True)
+    school = models.ForeignKey('training.School', on_delete=models.PROTECT, null=True, blank=True,
+                               related_name='income_entries')
+    course = models.ForeignKey('training.Course', on_delete=models.PROTECT, null=True, blank=True,
+                               related_name='income_entries')
+    details = models.CharField(max_length=200, blank=True,
+                               help_text='Required for Others. For online sessions, the client or batch name.')
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     entry_date = models.DateField(default=timezone.localdate, db_index=True)
     payment_status = models.CharField(
@@ -33,10 +46,16 @@ class IncomeEntry(models.Model):
         verbose_name_plural = 'Income entries'
         constraints = [
             models.CheckConstraint(condition=models.Q(amount__gt=0), name='income_amount_positive'),
+            models.CheckConstraint(
+                condition=~models.Q(income_type='IN_SCHOOL') | models.Q(school__isnull=False),
+                name='income_in_school_needs_school',
+            ),
         ]
 
     def __str__(self):
-        return f'{self.school.name} — {self.course.code} (₹{self.amount})'
+        who = self.school.name if self.school else self.get_income_type_display()
+        course = f' — {self.course.code}' if self.course else ''
+        return f'{who}{course} (₹{self.amount})'
 
 
 class Expense(models.Model):

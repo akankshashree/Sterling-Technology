@@ -26,13 +26,13 @@
             </div>
             <div class="table-responsive">
                 <table class="table table-sterling">
-                    <thead><tr><th>Date</th><th>School</th><th>Course</th><th class="text-end">Amount</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+                    <thead><tr><th>Date</th><th>Type</th><th>School / course</th><th class="text-end">Amount</th><th>Status</th><th class="text-end">Action</th></tr></thead>
                     <tbody>
                         {% for e in entries %}
                         <tr>
                             <td class="tabular-nums">{{ e.entry_date|ddmmyyyy }}</td>
-                            <td class="fw-semibold">{{ e.school.name }}</td>
-                            <td>{{ e.course.code }}</td>
+                            <td class="fw-semibold">{{ e.get_income_type_display }}{% if e.details %}<div class="small text-muted">{{ e.details }}</div>{% endif %}</td>
+                            <td>{{ e.school.name|default:"—" }}{% if e.course %}<div class="small text-muted">{{ e.course.code }}</div>{% endif %}</td>
                             <td class="text-end tabular-nums fw-bold">{{ e.amount|inr }}</td>
                             <td>
                                 {% if e.payment_status == 'RECEIVED' %}

@@ -16,7 +16,24 @@ class ExpenseClaim(models.Model):
         UNPAID = 'UNPAID', 'Not Reimbursed'
         REIMBURSED = 'REIMBURSED', 'Reimbursed'
 
+    class Category(models.TextChoices):
+        TRAVEL = 'TRAVEL', 'Travel'
+        FUEL = 'FUEL', 'Fuel'
+        VEHICLE_HIRE = 'VEHICLE_HIRE', 'Cab & vehicle hire'
+        PARKING_TOLLS = 'PARKING_TOLLS', 'Parking & tolls'
+        ACCOMMODATION = 'ACCOMMODATION', 'Accommodation'
+        MEALS = 'MEALS', 'Food & meals on duty'
+        TRAINING_MATERIAL = 'TRAINING_MATERIAL', 'Training materials & kits'
+        STATIONERY = 'STATIONERY', 'Stationery & printing'
+        OFFICE_SUPPLIES = 'OFFICE_SUPPLIES', 'Office supplies'
+        PHONE = 'PHONE', 'Phone & mobile recharge'
+        INTERNET = 'INTERNET', 'Internet & data'
+        COURIER = 'COURIER', 'Courier & postage'
+        EQUIPMENT_REPAIR = 'EQUIPMENT_REPAIR', 'Equipment repair & spares'
+        OTHER = 'OTHER', 'Others'
+
     employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='expense_claims')
+    category = models.CharField(max_length=30, choices=Category.choices, blank=True, default='', db_index=True)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     claim_date = models.DateField(default=timezone.localdate, db_index=True)
     purpose = models.CharField(max_length=255)

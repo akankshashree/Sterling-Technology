@@ -6,12 +6,32 @@ from finance.models import Expense, IncomeEntry, Payslip, SalaryStructure
 class IncomeEntryForm(forms.ModelForm):
     class Meta:
         model = IncomeEntry
-        fields = ['school', 'course', 'amount', 'entry_date', 'payment_status', 'received_date', 'notes']
+        fields = ['income_type', 'school', 'course', 'details', 'amount', 'entry_date',
+                  'payment_status', 'received_date', 'notes']
+        labels = {'income_type': 'Type of income', 'details': 'Details'}
         widgets = {
             'entry_date': forms.DateInput(attrs={'type': 'date'}),
             'received_date': forms.DateInput(attrs={'type': 'date'}),
             'notes': forms.Textarea(attrs={'rows': 2}),
+            'details': forms.TextInput(attrs={'placeholder': 'Required for Others. For online: client or batch name'}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['school'].empty_label = 'None / not applicable'
+        self.fields['course'].empty_label = 'None / not applicable'
+        self.fields['school'].label = 'School (needed for in-school sessions)'
+
+    def clean(self):
+        cleaned = super().clean()
+        income_type = cleaned.get('income_type')
+        details = (cleaned.get('details') or '').strip()
+        cleaned['details'] = details
+        if income_type == IncomeEntry.IncomeType.IN_SCHOOL and not cleaned.get('school'):
+            self.add_error('school', 'Please choose the school for an in-school session.')
+        if income_type == IncomeEntry.IncomeType.OTHER and not details:
+            self.add_error('details', 'Please write what this income is for, because you chose Others.')
+        return cleaned
 
 
 class ExpenseForm(forms.ModelForm):

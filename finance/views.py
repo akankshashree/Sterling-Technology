@@ -38,7 +38,8 @@ def income_list_view(request):
             'INCOME_RECORDED',
             'IncomeEntry',
             entry.pk,
-            f'Recorded income {format_inr(entry.amount)} from {entry.school.name} ({entry.course.code}).',
+            f'Recorded {entry.get_income_type_display().lower()} income of {format_inr(entry.amount)}'
+            f'{" from " + entry.school.name if entry.school else ""}.',
             request=request,
         )
         messages.success(request, 'Income entry recorded.')
