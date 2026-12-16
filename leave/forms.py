@@ -7,6 +7,12 @@ from leave.models import Holiday, LeaveBalance, LeaveRequest, LeaveType
 
 
 class LeaveApplyForm(forms.ModelForm):
+    # Shown only when part of the request would be unpaid.
+    confirm_unpaid = forms.BooleanField(
+        required=False,
+        label='I understand the days marked unpaid will be deducted from my salary.',
+    )
+
     class Meta:
         model = LeaveRequest
         fields = ['leave_type', 'other_details', 'from_date', 'to_date', 'is_half_day', 'half_day_period', 'reason', 'attachment']

@@ -21,9 +21,12 @@ from core.files import file_response
 from leave.forms import HolidayForm, LeaveApplyForm, LeaveTypeForm
 from leave.models import Holiday, LeaveBalance, LeaveRequest, LeaveType
 from leave.services import (
+    PAID_DAYS_PER_MONTH,
     calculate_leave_days,
     ensure_employee_balances,
+    plan_leave_request,
     trainer_leave_overlap_warning,
+    unpaid_leave_type,
 )
 
 
@@ -32,50 +35,93 @@ def my_leaves_view(request):
     today = timezone.localdate()
     balances = ensure_employee_balances(request.user, today.year)
     form = LeaveApplyForm(request.POST or None, request.FILES or None)
+    unpaid_plan = None
 
     if request.method == 'POST' and form.is_valid():
-        leave_req = form.save(commit=False)
-        leave_req.employee = request.user
-        leave_req.total_days = calculate_leave_days(
-            leave_req.from_date, leave_req.to_date, leave_req.is_half_day
+        cd = form.cleaned_data
+        leave_type = cd['leave_type']
+        plan = plan_leave_request(
+            request.user, leave_type, cd['from_date'], cd['to_date'], cd.get('is_half_day', False),
         )
-        # Check balance for paid leave types
-        if leave_req.leave_type.is_paid:
-            bal = LeaveBalance.objects.filter(
-                employee=request.user,
-                leave_type=leave_req.leave_type,
-                year=leave_req.from_date.year,
-            ).first()
-            if bal is None:
-                ensure_employee_balances(request.user, leave_req.from_date.year)
-                bal = LeaveBalance.objects.get(
-                    employee=request.user,
-                    leave_type=leave_req.leave_type,
-                    year=leave_req.from_date.year,
+        needs_unpaid = leave_type.is_paid and any(not seg['is_paid'] for seg in plan)
+        unpaid_type = unpaid_leave_type() if needs_unpaid else None
+
+        if needs_unpaid and unpaid_type is None:
+            messages.error(
+                request,
+                'Part of this request would be unpaid, but no unpaid leave type is set up. '
+                'Please ask the Director to add one in Leave Policy.',
+            )
+        elif needs_unpaid and not cd.get('confirm_unpaid'):
+            unpaid_plan = plan
+            messages.warning(
+                request,
+                f'Only {PAID_DAYS_PER_MONTH.normalize()} paid leave day is allowed per month. '
+                'Part of this request will be unpaid. Read the notice below, tick the box and submit again.',
+            )
+        else:
+            created = []
+            with transaction.atomic():
+                for i, seg in enumerate(plan):
+                    leave_req = LeaveRequest(
+                        employee=request.user,
+                        leave_type=leave_type if seg['is_paid'] else unpaid_type,
+                        from_date=seg['from_date'],
+                        to_date=seg['to_date'],
+                        is_half_day=cd.get('is_half_day', False),
+                        half_day_period=cd.get('half_day_period') or '',
+                        total_days=seg['days'],
+                        reason=cd['reason'],
+                        other_details=cd.get('other_details', '') if seg['is_paid'] else '',
+                    )
+                    if i == 0 and cd.get('attachment'):
+                        leave_req.attachment = cd['attachment']
+                    leave_req.save()
+                    created.append(leave_req)
+
+            for leave_req in created:
+                if leave_req.leave_type.is_paid:
+                    # Check balance for paid leave types
+                    year = leave_req.from_date.year
+                    ensure_employee_balances(request.user, year)
+                    bal = LeaveBalance.objects.filter(
+                        employee=request.user, leave_type=leave_req.leave_type, year=year,
+                    ).first()
+                    if bal and leave_req.total_days > bal.remaining_days:
+                        messages.warning(
+                            request,
+                            f'Note: Requested {leave_req.total_days} day(s) exceeds your remaining {leave_req.leave_type.name} balance ({bal.remaining_days}).',
+                        )
+                log_audit(
+                    request.user,
+                    'LEAVE_APPLIED',
+                    'LeaveRequest',
+                    leave_req.pk,
+                    f'{request.user.full_name} applied for {leave_req.total_days}d {leave_req.leave_type.code} ({leave_req.from_date:%d-%m-%Y} to {leave_req.to_date:%d-%m-%Y}).',
+                    request=request,
                 )
-            if leave_req.total_days > bal.remaining_days:
-                messages.warning(
+            parts = '; '.join(
+                f'{lr.total_days} day(s) of {lr.type_label} from {lr.from_date:%d-%m-%Y} to {lr.to_date:%d-%m-%Y}'
+                for lr in created
+            )
+            notify_management(
+                title=f'Leave request: {request.user.full_name}',
+                message=f'{request.user.full_name} requested {parts}.',
+                link='/leave/approvals/',
+                category=Notification.Category.LEAVE,
+                send_email=False,
+            )
+            if len(created) > 1:
+                messages.success(
                     request,
-                    f'Note: Requested {leave_req.total_days} day(s) exceeds your remaining {leave_req.leave_type.name} balance ({bal.remaining_days}).',
+                    f'Leave submitted as {len(created)} requests: the paid day(s) and the unpaid day(s) are approved separately.',
                 )
-        leave_req.save()
-        log_audit(
-            request.user,
-            'LEAVE_APPLIED',
-            'LeaveRequest',
-            leave_req.pk,
-            f'{request.user.full_name} applied for {leave_req.total_days}d {leave_req.leave_type.code} ({leave_req.from_date:%d-%m-%Y} to {leave_req.to_date:%d-%m-%Y}).',
-            request=request,
-        )
-        notify_management(
-            title=f'Leave request: {request.user.full_name}',
-            message=f'{request.user.full_name} requested {leave_req.total_days} day(s) of {leave_req.type_label} from {leave_req.from_date:%d-%m-%Y} to {leave_req.to_date:%d-%m-%Y}.',
-            link='/leave/approvals/',
-            category=Notification.Category.LEAVE,
-            send_email=False,
-        )
-        messages.success(request, 'Leave request submitted.')
-        return redirect('leave:my_leaves')
+            else:
+                messages.success(request, 'Leave request submitted.')
+            return redirect('leave:my_leaves')
+
+    if unpaid_plan is None:
+        form.fields.pop('confirm_unpaid', None)
 
     requests_qs = LeaveRequest.objects.filter(employee=request.user).select_related('leave_type', 'reviewed_by')
     paginator = Paginator(requests_qs, 15)
@@ -83,6 +129,8 @@ def my_leaves_view(request):
     return render(request, 'leave/my_leaves.html', {
         'balances': balances,
         'form': form,
+        'unpaid_plan': unpaid_plan,
+        'paid_cap': PAID_DAYS_PER_MONTH.normalize(),
         'details_type_ids': list(LeaveType.objects.filter(needs_details=True).values_list('pk', flat=True)),
         'page_obj': page_obj,
         'current_year': today.year,
