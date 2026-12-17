@@ -10,7 +10,7 @@
             </div>
             <div class="card-body-sterling">
                 <div class="row g-2 small">
-                    <div class="col-sm-6"><span class="text-muted">Course:</span><br><strong>{{ session.course.name }} ({{ session.course.code }})</strong></div>
+                    {% if session.course %}<div class="col-sm-6"><span class="text-muted">Course:</span><br><strong>{{ session.course.name }} ({{ session.course.code }})</strong></div>{% endif %}
                     <div class="col-sm-6"><span class="text-muted">Status:</span><br><span class="badge badge-soft-info">{{ session.get_status_display }}</span></div>
                     <div class="col-sm-6"><span class="text-muted">Date:</span><br><strong>{{ session.date|ddmmyyyy }}</strong></div>
                     <div class="col-sm-6"><span class="text-muted">Time:</span><br><strong>{{ session.start_time|time:"H:i" }} – {{ session.end_time|time:"H:i" }}</strong></div>

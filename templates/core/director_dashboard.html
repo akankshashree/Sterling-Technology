@@ -99,7 +99,7 @@
                         {% for s in sessions_today %}
                         <tr>
                             <td class="tabular-nums text-nowrap">{{ s.start_time|time:"H:i" }}–{{ s.end_time|time:"H:i" }}</td>
-                            <td><a href="{% url 'training:session_detail' s.pk %}" class="fw-semibold text-decoration-none">{{ s.course.name }}</a></td>
+                            <td><a href="{% url 'training:session_detail' s.pk %}" class="fw-semibold text-decoration-none">{{ s.title }}</a></td>
                             <td>{{ s.school.name|default:s.place }}</td>
                             <td>
                                 {% for a in s.assignments.all %}

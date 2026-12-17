@@ -178,7 +178,6 @@ def _school_map_config(request):
     return {
         'dataUrl': reverse('training:school_map_data'),
         'addUrl': reverse('training:school_quick_add'),
-        'searchUrl': reverse('training:school_search'),
         'csrf': get_token(request),
         'nominatimUrl': 'https://nominatim.openstreetmap.org/search',
         'overpassUrl': 'https://overpass-api.de/api/interpreter',
@@ -194,8 +193,6 @@ def session_create_view(request):
         rec_group = str(uuid.uuid4()) if weeks > 1 else ''
         base_date = form.cleaned_data['date']
 
-        from training.school_search import default_course
-        general_course = default_course(Course)
         created_sessions = []
         with transaction.atomic():
             for w in range(weeks):
@@ -206,7 +203,6 @@ def session_create_view(request):
                     date=base_date + timedelta(weeks=w),
                     start_time=form.cleaned_data['start_time'],
                     end_time=form.cleaned_data['end_time'],
-                    course=general_course,
                     class_batch=form.cleaned_data['class_batch'],
                     status=form.cleaned_data.get('status') or TrainingSession.Status.SCHEDULED,
                     recurrence_group=rec_group,
@@ -231,7 +227,7 @@ def session_create_view(request):
             'SESSION_CREATED',
             'TrainingSession',
             created_sessions[0].pk,
-            f'Scheduled {len(created_sessions)} session(s) for {created_sessions[0].course.name}.',
+            f'Scheduled {len(created_sessions)} session(s) for {created_sessions[0].title}.',
             request=request,
         )
         messages.success(request, f'Scheduled {len(created_sessions)} training session(s).')
@@ -273,13 +269,13 @@ def session_edit_view(request, pk):
 
         for tr in newly_added:
             notify_trainer_assigned(tr, session)
-        notify_session_changed(session, f'Session "{session.course.name}" details were updated by the Director.')
+        notify_session_changed(session, f'Session "{session.title}" details were updated by the Director.')
         log_audit(
             request.user,
             'SESSION_UPDATED',
             'TrainingSession',
             session.pk,
-            f'Updated session #{session.pk} ({session.course.name}).',
+            f'Updated session #{session.pk} ({session.title}).',
             request=request,
         )
         messages.success(request, 'Training session updated.')
@@ -290,7 +286,7 @@ def session_edit_view(request, pk):
         'session': session,
         'is_edit': True,
         'school_map_config': _school_map_config(request),
-        'page_title': f'Edit Session — {session.course.name}',
+        'page_title': f'Edit Session — {session.title}',
     })
 
 
@@ -364,7 +360,7 @@ def session_detail_view(request, pk):
         'existing_log': existing_log,
         'log_form': log_form,
         'sub_form': sub_form,
-        'page_title': f'{session.course.name} — {session.date:%d-%m-%Y}',
+        'page_title': f'{session.title} — {session.date:%d-%m-%Y}',
     })
 
 
@@ -420,7 +416,7 @@ def training_report_view(request):
                 'title': 'Missed or Cancelled',
                 'headers': ['Date', 'Course', 'School/Place', 'Status'],
                 'rows': [
-                    [s.date.strftime('%d-%m-%Y'), s.course.name, s.school.name if s.school else s.place, s.get_status_display()]
+                    [s.date.strftime('%d-%m-%Y'), s.title, s.school.name if s.school else s.place, s.get_status_display()]
                     for s in missed_cancelled
                 ],
             },
@@ -562,13 +558,3 @@ def school_quick_add_view(request):
         request=request,
     )
     return reply(school, True)
-
-
-@trainer_or_director_required
-def school_search_view(request):
-    """Suggestions for the school search box: your own list first, then OpenStreetMap."""
-    from training.school_search import search_schools
-    q = ' '.join((request.GET.get('q') or '').split())[:80]
-    if len(q) < 3:
-        return JsonResponse({'results': [], 'osm_ok': True})
-    return JsonResponse(search_schools(q, School))

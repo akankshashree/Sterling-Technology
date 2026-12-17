@@ -38,7 +38,7 @@ def check_trainer_clash(trainer, session_date, start_time, end_time, exclude_ses
         s = conflict.session
         where = s.school.name if s.school else s.place
         return (
-            f'{trainer.full_name} is already booked for {s.course.name} at {where} '
+            f'{trainer.full_name} is already booked for {s.title} at {where} '
             f'({s.start_time:%H:%M}–{s.end_time:%H:%M} on {s.date:%d-%m-%Y}).'
         )
     return None
@@ -50,9 +50,9 @@ def notify_trainer_assigned(trainer, session, is_substitute=False):
     role_txt = 'as a substitute trainer ' if is_substitute else ''
     notify_user(
         trainer,
-        title=f'Assigned to {session.course.name}',
+        title=f'Assigned to {session.title}',
         message=(
-            f'You have been assigned {role_txt}to {session.course.name} at {where} '
+            f'You have been assigned {role_txt}to {session.title} at {where} '
             f'on {session.date:%d-%m-%Y} ({session.start_time:%H:%M}–{session.end_time:%H:%M}).'
         ),
         link=f'/training/sessions/{session.pk}/',
@@ -66,7 +66,7 @@ def notify_session_changed(session, summary):
     for assignment in session.assignments.select_related('trainer'):
         notify_user(
             assignment.trainer,
-            title=f'Session updated: {session.course.name}',
+            title=f'Session updated: {session.title}',
             message=f'{summary}\nDate: {session.date:%d-%m-%Y} ({session.start_time:%H:%M}–{session.end_time:%H:%M}).',
             link=f'/training/sessions/{session.pk}/',
             category=Notification.Category.TRAINING,

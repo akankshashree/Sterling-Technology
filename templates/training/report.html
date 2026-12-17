@@ -70,7 +70,7 @@
                     {% for s in missed_cancelled %}
                     <tr>
                         <td class="tabular-nums">{{ s.date|ddmmyyyy }}</td>
-                        <td><a href="{% url 'training:session_detail' s.pk %}" class="text-decoration-none">{{ s.course.name }}</a></td>
+                        <td><a href="{% url 'training:session_detail' s.pk %}" class="text-decoration-none">{{ s.title }}</a></td>
                         <td>{{ s.school.name|default:s.place }}</td>
                         <td><span class="badge badge-soft-danger">{{ s.get_status_display }}</span></td>
                     </tr>

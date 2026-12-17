@@ -25,6 +25,10 @@ class TrainingSessionForm(forms.ModelForm):
         widget=forms.CheckboxSelectMultiple,
         help_text='Select one or more trainers.',
     )
+    new_school = forms.CharField(
+        required=False, max_length=180, label='Or add a new school (type its name)',
+        help_text='Not in the School list? Leave School empty and type the new school here. It is added to your list.',
+    )
     repeat_weeks = forms.IntegerField(
         min_value=1,
         max_value=24,
@@ -46,9 +50,17 @@ class TrainingSessionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['school'].queryset = School.objects.filter(is_active=True)
-        # The school is chosen with the map search above the form, so the field itself is hidden.
-        self.fields['school'].widget = forms.HiddenInput()
+        if not self.fields['school'].queryset.exists():
+            self.fields['school'].empty_label = 'No schools added yet - use the map above or type a new school below'
+        # Show "add a new school" right under the School box.
+        order = list(self.fields)
+        order.remove('new_school')
+        order.insert(order.index('school') + 1, 'new_school')
+        self.order_fields(order)
         self.fields['status'].required = False
+        # Place may be left empty for a school session: the school's name is used.
+        self.fields['place'].required = False
+        self.fields['place'].help_text = 'School campus, room, or online meeting link. Optional for a school session.'
         if self.instance and self.instance.pk:
             self.fields['trainers'].initial = list(
                 self.instance.assignments.values_list('trainer_id', flat=True)
@@ -56,6 +68,25 @@ class TrainingSessionForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        # No-JavaScript fallback: a typed school name is used (or created) when none was picked.
+        typed = ' '.join((cleaned.get('new_school') or '').split())[:180]
+        if cleaned.get('location_type') != TrainingSession.LocationType.SCHOOL or cleaned.get('school'):
+            typed = ''
+        if typed:
+            existing = School.objects.filter(name__iexact=typed).first()
+            if existing is not None and not existing.is_active:
+                self.add_error('new_school', f'"{existing.name}" is switched off. Ask the Director to turn it on.')
+            elif existing is not None:
+                cleaned['school'] = existing
+            else:
+                # Not saved yet: it is only stored by resolved_school() once the whole form is valid.
+                cleaned['school'] = School(name=typed)
+        if not (cleaned.get('place') or '').strip():
+            school = cleaned.get('school')
+            if school is not None:
+                cleaned['place'] = school.name[:200]
+            elif not self.has_error('place'):
+                self.add_error('place', 'This field is required.')
         session_date = cleaned.get('date')
         start_time = cleaned.get('start_time')
         end_time = cleaned.get('end_time')
@@ -72,6 +103,19 @@ class TrainingSessionForm(forms.ModelForm):
                     if err:
                         raise forms.ValidationError(err)
         return cleaned
+
+    def is_valid(self):
+        valid = super().is_valid()
+        if valid:
+            self.resolved_school()
+        return valid
+
+    def resolved_school(self):
+        """The chosen school. A school that was only typed is saved now (call after is_valid())."""
+        school = self.cleaned_data.get('school')
+        if school is not None and school.pk is None:
+            school.save()
+        return school
 
 
 class SubstituteTrainerForm(forms.Form):

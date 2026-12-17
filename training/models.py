@@ -69,7 +69,7 @@ class TrainingSession(models.Model):
     date = models.DateField(db_index=True)
     start_time = models.TimeField()
     end_time = models.TimeField()
-    course = models.ForeignKey(Course, on_delete=models.PROTECT, related_name='sessions')
+    course = models.ForeignKey(Course, on_delete=models.PROTECT, null=True, blank=True, related_name='sessions')
     class_batch = models.CharField(max_length=100, blank=True, help_text='e.g. Grade 8A or Batch B2')
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.SCHEDULED, db_index=True)
     recurrence_group = models.CharField(max_length=36, blank=True, db_index=True)
@@ -89,7 +89,16 @@ class TrainingSession(models.Model):
 
     def __str__(self):
         target = self.school.name if self.school else self.get_location_type_display()
-        return f'{self.course.code} @ {target} ({self.date:%d-%m-%Y} {self.start_time:%H:%M})'
+        return f'{self.code} @ {target} ({self.date:%d-%m-%Y} {self.start_time:%H:%M})'
+
+    @property
+    def title(self):
+        """Course name when one is set (older sessions), otherwise a plain label."""
+        return self.course.name if self.course_id else 'Training session'
+
+    @property
+    def code(self):
+        return self.course.code if self.course_id else 'Session'
 
     def clean(self):
         if self.start_time and self.end_time and self.start_time >= self.end_time:

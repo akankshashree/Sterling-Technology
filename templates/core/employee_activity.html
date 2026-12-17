@@ -96,7 +96,7 @@
                 <ul class="list-group list-group-flush border rounded">
                     {% for s in activity.recent_sessions %}
                     <li class="list-group-item small d-flex justify-content-between align-items-center">
-                        <a href="{% url 'training:session_detail' s.pk %}" class="text-decoration-none">{{ s.course.code }} ({{ s.date|ddmmyyyy }})</a>
+                        <a href="{% url 'training:session_detail' s.pk %}" class="text-decoration-none">{{ s.code }} ({{ s.date|ddmmyyyy }})</a>
                         <span class="badge badge-soft-info">{{ s.get_status_display }}</span>
                     </li>
                     {% empty %}

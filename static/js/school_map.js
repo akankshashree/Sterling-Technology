@@ -1,11 +1,16 @@
 /* Schedule Session: pick a school on a map (OpenStreetMap) or type it by hand.
- * Free services only: OpenStreetMap tiles, the school search (through our own server) and the Overpass API. No API key.
+ * Free services only: OpenStreetMap tiles, Nominatim search and the Overpass API. No API key.
  * Names that come from OpenStreetMap are untrusted text, so they are only ever set with textContent. */
 (function () {
     'use strict';
     var card = document.getElementById('schoolMapCard');
     var cfgEl = document.getElementById('school-map-config');
-    if (!card || !cfgEl || !window.L) { return; }
+    if (!card || !cfgEl) { return; }
+    if (!window.L) {
+        card.style.display = '';
+        card.textContent = 'The map could not load (it needs an internet connection). Please use the School box below.';
+        return;
+    }
 
     var cfg = JSON.parse(cfgEl.textContent);
     var select = document.getElementById('id_school');
@@ -22,9 +27,19 @@
     var manualAddress = document.getElementById('schoolManualAddress');
     var manualBtn = document.getElementById('schoolManualBtn');
     var messageEl = document.getElementById('schoolMapMessage');
+    var districtSel = document.getElementById('schoolDistrict');
+    var locateBtn = document.getElementById('schoolLocate');
 
     var KERALA_BOUNDS = [[8.17, 74.85], [12.8, 77.45]];
     var NAVY = '#0b1f4d', GOLD = '#c9a227', BLUE = '#1d6fd8';
+    var DISTRICTS = [
+        ['Thiruvananthapuram', 8.5241, 76.9366], ['Kollam', 8.8932, 76.6141], ['Pathanamthitta', 9.2648, 76.7870],
+        ['Alappuzha', 9.4981, 76.3388], ['Kottayam', 9.5916, 76.5222], ['Idukki', 9.8494, 76.9720],
+        ['Ernakulam', 9.9816, 76.2999], ['Thrissur', 10.5276, 76.2144], ['Palakkad', 10.7867, 76.6548],
+        ['Malappuram', 11.0510, 76.0711], ['Kozhikode', 11.2588, 75.7804], ['Wayanad', 11.6103, 76.0830],
+        ['Kannur', 11.8745, 75.3704], ['Kasaragod', 12.4996, 74.9869]
+    ];
+    var PIN_ZOOM = 12;
     var schools = [];
     var map = null, ours = null, osm = null, overpassTimer = null, overpassAbort = null;
     var SCHOOL_TYPES = ['school', 'college', 'kindergarten', 'university'];
@@ -53,24 +68,22 @@
     // ---- choose a school in the normal dropdown (this is what gets saved with the session)
     function choose(school) {
         var value = String(school.id);
-        if (select.tagName === 'SELECT') {
-            var option = null;
-            for (var i = 0; i < select.options.length; i++) {
-                if (select.options[i].value === value) { option = select.options[i]; }
-            }
-            if (!option) {
-                option = document.createElement('option');
-                option.value = value;
-                option.textContent = school.name;
-                select.appendChild(option);
-            }
+        var option = null;
+        for (var i = 0; i < select.options.length; i++) {
+            if (select.options[i].value === value) { option = select.options[i]; }
         }
-        select.value = value;      // the School field is a hidden box; the map search fills it in
+        if (!option) {
+            option = document.createElement('option');
+            option.value = value;
+            option.textContent = school.name;
+            select.appendChild(option);
+        }
+        select.value = value;
         select.dispatchEvent(new Event('change', {bubbles: true}));
         // "Place" is a required field on this form: fill it with the school's address when it is still empty.
         var placeBox = document.getElementById('id_place');
-        if (placeBox && !placeBox.value.trim() && school.address) {
-            placeBox.value = String(school.address).slice(0, 200);
+        if (placeBox && !placeBox.value.trim()) {
+            placeBox.value = String(school.address || school.name || '').slice(0, 200);
         }
         pickedEl.textContent = 'Selected: ' + school.name;
         pickedEl.style.display = '';
@@ -110,30 +123,19 @@
             m.addTo(ours);
         });
     }
-    // when editing a session, show which school it already has
-    function showCurrent() {
-        if (!select.value) { return; }
-        schools.forEach(function (s) {
-            if (String(s.id) === String(select.value)) {
-                pickedEl.textContent = 'Selected: ' + s.name;
-                pickedEl.style.display = '';
-            }
-        });
-    }
     function loadOurs() {
         return fetch(cfg.dataUrl, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
             schools = d.schools || [];
             if (map) { drawOurs(); }
-            showCurrent();
         });
     }
 
     // ---- schools from OpenStreetMap in the part of the map you are looking at
     function loadOsmSchools() {
         if (!map) { return; }
-        if (map.getZoom() < 13) {
+        if (map.getZoom() < PIN_ZOOM) {
             osm.clearLayers();
-            statusEl.textContent = 'Zoom in to see more schools on the map. Gold pins are schools already in your list.';
+            statusEl.textContent = 'Choose a district or press \u201cUse my location\u201d (or zoom in) to see schools. Gold pins are schools already in your list.';
             return;
         }
         var b = map.getBounds();
@@ -180,9 +182,7 @@
         overpassTimer = setTimeout(loadOsmSchools, 900);
     }
 
-    // ---- search box (suggestions appear while you type)
-    var searchSeq = 0, typeTimer = null;
-
+    // ---- search box
     function renderResults(items) {
         resultsEl.textContent = '';
         items.forEach(function (it) {
@@ -196,54 +196,104 @@
         });
     }
 
-    // explicit = the Search button or Enter was used; otherwise this runs while the person is typing
-    function search(explicit) {
-        var q = input.value.trim();
-        if (q.length < 3) {
-            resultsEl.textContent = '';
-            if (explicit) { say('Type at least 3 letters of the school name.', true); } else { say(''); }
-            return;
-        }
-        var seq = ++searchSeq;
-        say('Searching...');
-        fetch(cfg.searchUrl + '?q=' + encodeURIComponent(q), {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
-            .then(function (r) { if (!r.ok) { throw new Error('search'); } return r.json(); })
-            .then(function (data) {
-                if (seq !== searchSeq) { return; }          // a newer search has replaced this one
-                var items = (data.results || []).map(function (r) {
-                    if (r.source === 'ours') {
-                        return {name: r.name, sub: r.district || r.address, badge: 'In your list',
-                                onClick: function () { choose(r); resultsEl.textContent = ''; }};
-                    }
-                    return {name: r.name, sub: r.sub, badge: 'On the map', onClick: function () {
-                        resultsEl.textContent = '';
-                        if (map && r.lat != null && r.lng != null) { map.setView([r.lat, r.lng], 16); }
-                        addFromMap({name: r.name, osm_ref: r.osm_ref, lat: r.lat, lng: r.lng, district: r.district, address: r.address});
-                    }};
-                });
-                renderResults(items);
-                if (items.length) {
-                    say(data.osm_ok === false
-                        ? 'The map search is busy right now, so only schools already in your list are shown.'
-                        : 'Pick the school from the list below. Not there? Use "Can\'t find it? Type it manually".',
-                        data.osm_ok === false);
-                } else {
-                    say('No school found for "' + q + '". Try fewer letters, or type it manually below.', true);
-                    if (explicit) { manualBox.style.display = ''; manualName.value = q; }
-                }
-            }).catch(function () {
-                if (seq !== searchSeq) { return; }
-                resultsEl.textContent = '';
-                say('The school search is not available right now. Please type the school manually.', true);
-                if (explicit) { manualBox.style.display = ''; manualName.value = q; }
-            });
+    // People type short forms (GHSS, GVHSS...). OpenStreetMap usually stores the full name.
+    var SHORT = {
+        'ghss': 'Government Higher Secondary School', 'ghs': 'Government High School',
+        'gvhss': 'Government Vocational Higher Secondary School', 'gvhs': 'Government Vocational High School',
+        'gups': 'Government Upper Primary School', 'glps': 'Government Lower Primary School',
+        'aups': 'Aided Upper Primary School', 'alps': 'Aided Lower Primary School',
+        'hss': 'Higher Secondary School', 'hs': 'High School', 'ups': 'Upper Primary School', 'lps': 'Lower Primary School'
+    };
+    function expandQuery(q) {
+        return q.split(/\s+/).map(function (w) {
+            var k = w.toLowerCase().replace(/[^a-z]/g, '');
+            return SHORT[k] || w;
+        }).join(' ');
     }
-    searchBtn.addEventListener('click', function () { search(true); });
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); search(true); } });
-    input.addEventListener('input', function () {
-        clearTimeout(typeTimer);
-        typeTimer = setTimeout(function () { search(false); }, 400);
-    });
+
+    function search() {
+        var q = input.value.trim();
+        if (q.length < 3) { say('Type at least 3 letters of the school name.', true); return; }
+        say('Searching...');
+        resultsEl.textContent = '';
+        var lower = q.toLowerCase();
+        var items = [];
+        schools.filter(function (s) { return s.name.toLowerCase().indexOf(lower) !== -1; }).slice(0, 8).forEach(function (s) {
+            items.push({name: s.name, sub: s.district || s.address, badge: 'In your list', onClick: function () { choose(s); resultsEl.textContent = ''; }});
+        });
+        var queries = [q];
+        var expanded = expandQuery(q);
+        if (expanded !== q) { queries.push(expanded); }
+        var vb = [KERALA_BOUNDS[0][1], KERALA_BOUNDS[1][0], KERALA_BOUNDS[1][1], KERALA_BOUNDS[0][0]].join(',');
+        Promise.all(queries.map(function (text) {
+            var url = cfg.nominatimUrl + '?format=jsonv2&addressdetails=1&limit=15&countrycodes=in&viewbox=' + vb +
+                      '&q=' + encodeURIComponent(text);
+            return fetch(url, {referrerPolicy: 'strict-origin-when-cross-origin', headers: {'Accept': 'application/json'}})
+                .then(function (r) { if (!r.ok) { throw new Error('nominatim'); } return r.json(); });
+        })).then(function (lists) {
+            var have = {}, seen = {};
+            schools.forEach(function (s) { if (s.osm_ref) { have[s.osm_ref] = true; } });
+            var all = [];
+            lists.forEach(function (l) {
+                (l || []).forEach(function (p) {
+                    var key = p.osm_type + '/' + p.osm_id;
+                    if (!seen[key]) { seen[key] = true; all.push(p); }
+                });
+            });
+            function kind(p) { return p.category || p['class'] || ''; }
+            var hits = all.filter(function (p) {
+                return kind(p) === 'amenity' && SCHOOL_TYPES.indexOf(p.type) !== -1 && !have[p.osm_type + '/' + p.osm_id];
+            });
+            hits.forEach(function (p) {
+                var name = p.name || (p.display_name || '').split(',')[0];
+                var a = p.address || {};
+                var district = a.state_district || a.county || '';
+                var lat = parseFloat(p.lat), lng = parseFloat(p.lon);
+                items.push({
+                    name: name, sub: p.display_name, badge: 'On the map',
+                    onClick: function () {
+                        resultsEl.textContent = '';
+                        if (map) { map.setView([lat, lng], 16); }
+                        addFromMap({name: name, osm_ref: p.osm_type + '/' + p.osm_id, lat: lat, lng: lng, district: district, address: p.display_name});
+                    }
+                });
+            });
+            if (!hits.length) {
+                // No school by that name, but the place may exist: let them go there and pick a blue pin.
+                all.filter(function (p) { return kind(p) !== 'amenity'; }).slice(0, 5).forEach(function (p) {
+                    var lat = parseFloat(p.lat), lng = parseFloat(p.lon);
+                    items.push({
+                        name: p.name || (p.display_name || '').split(',')[0], sub: p.display_name, badge: 'Go to this place',
+                        onClick: function () { resultsEl.textContent = ''; if (map) { map.setView([lat, lng], 15); } say('Now click a blue pin for the school, or click the map where it is.'); }
+                    });
+                });
+            }
+            // Always offer to use exactly what was typed, so a school the map does not know is never a dead end.
+            var exact = schools.some(function (s) { return s.name.toLowerCase() === lower; });
+            if (!exact) {
+                var addItem = {
+                    name: 'Use \u201c' + q + '\u201d as the school name', sub: 'Adds it to your school list and fills the School box', badge: 'Add new',
+                    onClick: function () { resultsEl.textContent = ''; addFromMap({name: q}); }
+                };
+                if (hits.length) { items.push(addItem); } else { items.unshift(addItem); }
+            }
+            renderResults(items);
+            if (hits.length) {
+                say('Pick the school from the list below. Not there? Use the last option to add it by name.');
+            } else {
+                say('The map has no school named \u201c' + q + '\u201d. Click \u201cUse \u2026 as the school name\u201d to add it, or go to a place below and click a blue pin.');
+            }
+        }).catch(function () {
+            if (!schools.some(function (s) { return s.name.toLowerCase() === lower; })) {
+                items.push({name: 'Use \u201c' + q + '\u201d as the school name', sub: 'Adds it to your school list and fills the School box', badge: 'Add new',
+                    onClick: function () { resultsEl.textContent = ''; addFromMap({name: q}); }});
+            }
+            renderResults(items);
+            say('The map search is not available right now. Use the \u201cAdd new\u201d option, click the map where the school is, or type its name below.', true);
+        });
+    }
+    searchBtn.addEventListener('click', search);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); search(); } });
 
     // ---- type it by hand
     manualToggle.addEventListener('click', function (e) {
@@ -276,14 +326,55 @@
         ours = L.layerGroup().addTo(map);
         osm = L.layerGroup().addTo(map);
         map.on('moveend', scheduleOsm);
+        // The map must know its real size, or tiles and pins show in the wrong place.
+        window.addEventListener('resize', function () { map.invalidateSize(); });
+        setTimeout(function () { map.invalidateSize(); }, 300);
+        if (window.ResizeObserver) { new ResizeObserver(function () { map.invalidateSize(); }).observe(mapEl); }
+        map.on('click', function (e) {
+            var box = el('div');
+            box.appendChild(el('strong', 'Add a school here'));
+            var nameBox = document.createElement('input');
+            nameBox.type = 'text'; nameBox.maxLength = 180; nameBox.placeholder = 'School name';
+            nameBox.className = 'form-control form-control-sm mt-2';
+            box.appendChild(nameBox);
+            var go = el('button', 'Add this school', 'btn btn-sm btn-navy mt-2');
+            go.type = 'button';
+            go.addEventListener('click', function () {
+                var n = nameBox.value.trim();
+                if (!n) { nameBox.focus(); return; }
+                map.closePopup();
+                addFromMap({name: n, lat: e.latlng.lat, lng: e.latlng.lng});
+            });
+            box.appendChild(go);
+            L.popup().setLatLng(e.latlng).setContent(box).openOn(map);
+            setTimeout(function () { nameBox.focus(); }, 50);
+        });
         loadOurs().then(scheduleOsm).catch(function () { statusEl.textContent = 'Could not load your schools list. You can still search or type the name.'; });
     }
     function sync() {
         var show = locType.value === 'SCHOOL';
         card.style.display = show ? '' : 'none';
-        if (!show) { select.value = ''; pickedEl.style.display = 'none'; }   // no school for online or in-house sessions
         if (show) { initMap(); }
     }
+    DISTRICTS.forEach(function (d, i) {
+        var o = document.createElement('option'); o.value = String(i); o.textContent = d[0]; districtSel.appendChild(o);
+    });
+    districtSel.addEventListener('change', function () {
+        var d = DISTRICTS[parseInt(districtSel.value, 10)];
+        if (!d || !map) { return; }
+        map.setView([d[1], d[2]], PIN_ZOOM);
+    });
+    locateBtn.addEventListener('click', function () {
+        if (!map) { return; }
+        if (!navigator.geolocation) { say('Your browser cannot share its location. Choose a district instead.', true); return; }
+        say('Finding your location...');
+        navigator.geolocation.getCurrentPosition(function (pos) {
+            say('');
+            map.setView([pos.coords.latitude, pos.coords.longitude], 15);
+        }, function () {
+            say('Could not get your location (allow it in the browser, or choose a district instead).', true);
+        }, {enableHighAccuracy: false, timeout: 10000, maximumAge: 300000});
+    });
     locType.addEventListener('change', sync);
     sync();
 })();

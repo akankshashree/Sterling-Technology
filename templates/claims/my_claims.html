@@ -27,7 +27,7 @@
                             <td class="tabular-nums">{{ c.claim_date|ddmmyyyy }}</td>
                             <td>
                                 <div class="fw-semibold">{{ c.purpose }}</div>
-                                {% if c.session %}<div class="small text-muted">Session: {{ c.session.course.code }}</div>{% endif %}
+                                {% if c.session %}<div class="small text-muted">Session: {{ c.session.code }}</div>{% endif %}
                             </td>
                             <td class="text-end tabular-nums fw-bold">{{ c.amount|inr }}</td>
                             <td>

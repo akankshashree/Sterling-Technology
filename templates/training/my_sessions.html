@@ -19,7 +19,7 @@
                         <tr>
                             <td class="tabular-nums fw-semibold">{{ s.date|ddmmyyyy }}</td>
                             <td class="tabular-nums">{{ s.start_time|time:"H:i" }}–{{ s.end_time|time:"H:i" }}</td>
-                            <td>{{ s.course.name }}</td>
+                            <td>{{ s.title }}</td>
                             <td>{{ s.school.name|default:s.place }}</td>
                             <td>{{ s.class_batch|default:"—" }}</td>
                             <td><span class="badge badge-soft-info">{{ s.get_status_display }}</span></td>
@@ -44,7 +44,7 @@
                         {% for s in past %}
                         <tr>
                             <td class="tabular-nums">{{ s.date|ddmmyyyy }}</td>
-                            <td>{{ s.course.name }}</td>
+                            <td>{{ s.title }}</td>
                             <td>{{ s.school.name|default:s.place }}</td>
                             <td><span class="badge badge-soft-muted">{{ s.get_status_display }}</span></td>
                             <td>{% if s.log %}<span class="badge badge-soft-success">Logged</span>{% else %}<span class="badge badge-soft-warning">Pending Log</span>{% endif %}</td>

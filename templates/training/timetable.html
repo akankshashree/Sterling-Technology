@@ -82,7 +82,7 @@
                     <td class="tabular-nums fw-semibold">{{ s.date|ddmmyyyy }}</td>
                     <td class="tabular-nums text-nowrap">{{ s.start_time|time:"H:i" }}–{{ s.end_time|time:"H:i" }}</td>
                     <td>
-                        <div class="fw-semibold">{{ s.course.name }}</div>
+                        <div class="fw-semibold">{{ s.title }}</div>
                         {% if s.class_batch %}<div class="small text-muted">{{ s.class_batch }}</div>{% endif %}
                     </td>
                     <td>
