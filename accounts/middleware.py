@@ -8,8 +8,12 @@ from django.shortcuts import redirect
 from django.urls import reverse
 
 
+# The installable-app files must load for everyone, even before sign-in or mid-redirect.
+PWA_PATHS = ('/manifest.webmanifest', '/sw.js', '/offline/')
+
+
 def _is_asset(path):
-    return path.startswith('/static/') or path.startswith('/media/')
+    return path.startswith('/static/') or path.startswith('/media/') or path in PWA_PATHS
 
 
 class ForcePasswordChangeMiddleware:
@@ -27,8 +31,7 @@ class ForcePasswordChangeMiddleware:
             }
             if (
                 request.path not in allowed_paths
-                and not request.path.startswith('/static/')
-                and not request.path.startswith('/media/')
+                and not _is_asset(request.path)
             ):
                 return redirect('accounts:change_password')
         return self.get_response(request)

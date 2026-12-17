@@ -1,0 +1,27 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1D2F63">
+<title>You are offline | Sterling AI Academy</title>
+<style>
+  html,body{height:100%;margin:0}
+  body{display:flex;align-items:center;justify-content:center;background:#F5F7FB;color:#1B2442;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px;box-sizing:border-box}
+  .card{max-width:380px;text-align:center;background:#fff;border:1px solid #DDE2EF;border-radius:16px;padding:32px 28px;box-shadow:0 8px 28px rgba(29,47,99,.08)}
+  img{height:84px;width:auto}
+  h1{font-size:1.25rem;margin:16px 0 8px;color:#1D2F63}
+  p{margin:0 0 20px;color:#5A6482;line-height:1.5;font-size:.95rem}
+  button{background:#1D2F63;color:#fff;border:0;border-radius:10px;padding:11px 22px;font-size:.95rem;font-weight:600;cursor:pointer}
+  button:hover{background:#2A4286}
+</style>
+</head>
+<body>
+<div class="card">
+  <img src="{{ logo_url }}" alt="Sterling AI Academy">
+  <h1>You are offline</h1>
+  <p>Sterling AI Academy needs an internet connection. Please check your connection and try again. Nothing you did has been lost.</p>
+  <button type="button" onclick="location.reload()">Try again</button>
+</div>
+</body>
+</html>

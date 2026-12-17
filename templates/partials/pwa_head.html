@@ -1,0 +1,8 @@
+{% load static %}<link rel="manifest" href="{% url 'core:manifest' %}">
+    <meta name="theme-color" content="#1D2F63">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Sterling">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="apple-touch-icon" href="{% static 'pwa/apple-touch-icon.png' %}">
+    <script src="{% static 'js/pwa.js' %}?v=1" defer></script>
