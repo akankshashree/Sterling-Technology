@@ -114,13 +114,14 @@ class SchoolMapTests(TestCase):
         self.assertEqual(len(School.objects.get().name), 180)
 
     # ------------------------------------------------------------- the page
-    def test_session_page_has_the_map_and_its_settings(self):
-        html = self.client.get(reverse('training:session_create')).content.decode()
-        self.assertIn('id="schoolMapCard"', html)
-        self.assertIn('id="school-map-config"', html)
-        self.assertIn('leaflet@1.9.4', html)
-        self.assertIn('school_map.js', html)
-        self.assertIn('Type it manually', html)
+    def test_session_page_has_no_map(self):
+        resp = self.client.get(reverse('training:session_create'))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode()
+        self.assertNotIn('schoolMapCard', html)
+        self.assertNotIn('leaflet', html)
+        self.assertNotIn('school_map.js', html)
+        self.assertIn('Schedule Training Session', html)
 
     def test_a_school_added_on_the_map_can_be_scheduled(self):
         course = Course.objects.create(name='AI Basics', code='AIB', duration_hours=10, fee_amount=1000)
