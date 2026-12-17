@@ -8,6 +8,7 @@ urlpatterns = [
     path('schools/<int:pk>/edit/', views.school_edit_view, name='school_edit'),
     path('schools/map-data/', views.school_map_data_view, name='school_map_data'),
     path('schools/quick-add/', views.school_quick_add_view, name='school_quick_add'),
+    path('schools/search/', views.school_search_view, name='school_search'),
     path('courses/', views.course_list_view, name='course_list'),
     path('courses/<int:pk>/edit/', views.course_edit_view, name='course_edit'),
     path('my-sessions/', views.my_sessions_view, name='my_sessions'),

@@ -36,7 +36,7 @@ class TrainingSessionForm(forms.ModelForm):
 
     class Meta:
         model = TrainingSession
-        fields = ['location_type', 'school', 'place', 'date', 'start_time', 'end_time', 'course', 'class_batch', 'status']
+        fields = ['location_type', 'school', 'place', 'date', 'start_time', 'end_time', 'class_batch', 'status']
         widgets = {
             'date': forms.DateInput(attrs={'type': 'date'}),
             'start_time': forms.TimeInput(attrs={'type': 'time'}),
@@ -46,7 +46,8 @@ class TrainingSessionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['school'].queryset = School.objects.filter(is_active=True)
-        self.fields['course'].queryset = Course.objects.filter(is_active=True)
+        # The school is chosen with the map search above the form, so the field itself is hidden.
+        self.fields['school'].widget = forms.HiddenInput()
         self.fields['status'].required = False
         if self.instance and self.instance.pk:
             self.fields['trainers'].initial = list(

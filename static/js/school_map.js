@@ -1,5 +1,5 @@
 /* Schedule Session: pick a school on a map (OpenStreetMap) or type it by hand.
- * Free services only: OpenStreetMap tiles, Nominatim search and the Overpass API. No API key.
+ * Free services only: OpenStreetMap tiles, the school search (through our own server) and the Overpass API. No API key.
  * Names that come from OpenStreetMap are untrusted text, so they are only ever set with textContent. */
 (function () {
     'use strict';
@@ -53,17 +53,19 @@
     // ---- choose a school in the normal dropdown (this is what gets saved with the session)
     function choose(school) {
         var value = String(school.id);
-        var option = null;
-        for (var i = 0; i < select.options.length; i++) {
-            if (select.options[i].value === value) { option = select.options[i]; }
+        if (select.tagName === 'SELECT') {
+            var option = null;
+            for (var i = 0; i < select.options.length; i++) {
+                if (select.options[i].value === value) { option = select.options[i]; }
+            }
+            if (!option) {
+                option = document.createElement('option');
+                option.value = value;
+                option.textContent = school.name;
+                select.appendChild(option);
+            }
         }
-        if (!option) {
-            option = document.createElement('option');
-            option.value = value;
-            option.textContent = school.name;
-            select.appendChild(option);
-        }
-        select.value = value;
+        select.value = value;      // the School field is a hidden box; the map search fills it in
         select.dispatchEvent(new Event('change', {bubbles: true}));
         // "Place" is a required field on this form: fill it with the school's address when it is still empty.
         var placeBox = document.getElementById('id_place');
@@ -108,10 +110,21 @@
             m.addTo(ours);
         });
     }
+    // when editing a session, show which school it already has
+    function showCurrent() {
+        if (!select.value) { return; }
+        schools.forEach(function (s) {
+            if (String(s.id) === String(select.value)) {
+                pickedEl.textContent = 'Selected: ' + s.name;
+                pickedEl.style.display = '';
+            }
+        });
+    }
     function loadOurs() {
         return fetch(cfg.dataUrl, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
             schools = d.schools || [];
             if (map) { drawOurs(); }
+            showCurrent();
         });
     }
 
@@ -167,7 +180,9 @@
         overpassTimer = setTimeout(loadOsmSchools, 900);
     }
 
-    // ---- search box
+    // ---- search box (suggestions appear while you type)
+    var searchSeq = 0, typeTimer = null;
+
     function renderResults(items) {
         resultsEl.textContent = '';
         items.forEach(function (it) {
@@ -181,54 +196,54 @@
         });
     }
 
-    function search() {
+    // explicit = the Search button or Enter was used; otherwise this runs while the person is typing
+    function search(explicit) {
         var q = input.value.trim();
-        if (q.length < 3) { say('Type at least 3 letters of the school name.', true); return; }
+        if (q.length < 3) {
+            resultsEl.textContent = '';
+            if (explicit) { say('Type at least 3 letters of the school name.', true); } else { say(''); }
+            return;
+        }
+        var seq = ++searchSeq;
         say('Searching...');
-        resultsEl.textContent = '';
-        var lower = q.toLowerCase();
-        var items = [];
-        schools.filter(function (s) { return s.name.toLowerCase().indexOf(lower) !== -1; }).slice(0, 8).forEach(function (s) {
-            items.push({name: s.name, sub: s.district || s.address, badge: 'In your list', onClick: function () { choose(s); resultsEl.textContent = ''; }});
-        });
-        var url = cfg.nominatimUrl + '?format=jsonv2&addressdetails=1&limit=15&countrycodes=in&bounded=1' +
-                  '&viewbox=' + [KERALA_BOUNDS[0][1], KERALA_BOUNDS[1][0], KERALA_BOUNDS[1][1], KERALA_BOUNDS[0][0]].join(',') +
-                  '&q=' + encodeURIComponent(q);
-        fetch(url, {referrerPolicy: 'strict-origin-when-cross-origin', headers: {'Accept': 'application/json'}}).then(function (r) { if (!r.ok) { throw new Error('nominatim'); } return r.json(); }).then(function (list) {
-            var have = {};
-            schools.forEach(function (s) { if (s.osm_ref) { have[s.osm_ref] = true; } });
-            list.filter(function (p) {
-                return p['class'] === 'amenity' && SCHOOL_TYPES.indexOf(p.type) !== -1 && !have[p.osm_type + '/' + p.osm_id];
-            }).forEach(function (p) {
-                var name = p.name || (p.display_name || '').split(',')[0];
-                var a = p.address || {};
-                var district = a.state_district || a.county || '';
-                var lat = parseFloat(p.lat), lng = parseFloat(p.lon);
-                items.push({
-                    name: name, sub: p.display_name, badge: 'On the map',
-                    onClick: function () {
-                        resultsEl.textContent = '';
-                        if (map) { map.setView([lat, lng], 16); }
-                        addFromMap({name: name, osm_ref: p.osm_type + '/' + p.osm_id, lat: lat, lng: lng, district: district, address: p.display_name});
+        fetch(cfg.searchUrl + '?q=' + encodeURIComponent(q), {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+            .then(function (r) { if (!r.ok) { throw new Error('search'); } return r.json(); })
+            .then(function (data) {
+                if (seq !== searchSeq) { return; }          // a newer search has replaced this one
+                var items = (data.results || []).map(function (r) {
+                    if (r.source === 'ours') {
+                        return {name: r.name, sub: r.district || r.address, badge: 'In your list',
+                                onClick: function () { choose(r); resultsEl.textContent = ''; }};
                     }
+                    return {name: r.name, sub: r.sub, badge: 'On the map', onClick: function () {
+                        resultsEl.textContent = '';
+                        if (map && r.lat != null && r.lng != null) { map.setView([r.lat, r.lng], 16); }
+                        addFromMap({name: r.name, osm_ref: r.osm_ref, lat: r.lat, lng: r.lng, district: r.district, address: r.address});
+                    }};
                 });
+                renderResults(items);
+                if (items.length) {
+                    say(data.osm_ok === false
+                        ? 'The map search is busy right now, so only schools already in your list are shown.'
+                        : 'Pick the school from the list below. Not there? Use "Can\'t find it? Type it manually".',
+                        data.osm_ok === false);
+                } else {
+                    say('No school found for "' + q + '". Try fewer letters, or type it manually below.', true);
+                    if (explicit) { manualBox.style.display = ''; manualName.value = q; }
+                }
+            }).catch(function () {
+                if (seq !== searchSeq) { return; }
+                resultsEl.textContent = '';
+                say('The school search is not available right now. Please type the school manually.', true);
+                if (explicit) { manualBox.style.display = ''; manualName.value = q; }
             });
-            renderResults(items);
-            if (items.length) {
-                say('Pick the school from the list below. Not there? Use "Can\'t find it? Type it manually".');
-            } else {
-                say('No school found on the map for "' + q + '". Please type it manually below.', true);
-                manualBox.style.display = '';
-                manualName.value = q;
-            }
-        }).catch(function () {
-            renderResults(items);
-            say('The map search is not available right now. ' + (items.length ? 'Showing your own list.' : 'Please type the school manually.'), true);
-            if (!items.length) { manualBox.style.display = ''; manualName.value = q; }
-        });
     }
-    searchBtn.addEventListener('click', search);
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+    searchBtn.addEventListener('click', function () { search(true); });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); search(true); } });
+    input.addEventListener('input', function () {
+        clearTimeout(typeTimer);
+        typeTimer = setTimeout(function () { search(false); }, 400);
+    });
 
     // ---- type it by hand
     manualToggle.addEventListener('click', function (e) {
@@ -266,6 +281,7 @@
     function sync() {
         var show = locType.value === 'SCHOOL';
         card.style.display = show ? '' : 'none';
+        if (!show) { select.value = ''; pickedEl.style.display = 'none'; }   // no school for online or in-house sessions
         if (show) { initMap(); }
     }
     locType.addEventListener('change', sync);

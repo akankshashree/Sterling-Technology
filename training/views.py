@@ -178,6 +178,7 @@ def _school_map_config(request):
     return {
         'dataUrl': reverse('training:school_map_data'),
         'addUrl': reverse('training:school_quick_add'),
+        'searchUrl': reverse('training:school_search'),
         'csrf': get_token(request),
         'nominatimUrl': 'https://nominatim.openstreetmap.org/search',
         'overpassUrl': 'https://overpass-api.de/api/interpreter',
@@ -193,6 +194,8 @@ def session_create_view(request):
         rec_group = str(uuid.uuid4()) if weeks > 1 else ''
         base_date = form.cleaned_data['date']
 
+        from training.school_search import default_course
+        general_course = default_course(Course)
         created_sessions = []
         with transaction.atomic():
             for w in range(weeks):
@@ -203,7 +206,7 @@ def session_create_view(request):
                     date=base_date + timedelta(weeks=w),
                     start_time=form.cleaned_data['start_time'],
                     end_time=form.cleaned_data['end_time'],
-                    course=form.cleaned_data['course'],
+                    course=general_course,
                     class_batch=form.cleaned_data['class_batch'],
                     status=form.cleaned_data.get('status') or TrainingSession.Status.SCHEDULED,
                     recurrence_group=rec_group,
@@ -559,3 +562,13 @@ def school_quick_add_view(request):
         request=request,
     )
     return reply(school, True)
+
+
+@trainer_or_director_required
+def school_search_view(request):
+    """Suggestions for the school search box: your own list first, then OpenStreetMap."""
+    from training.school_search import search_schools
+    q = ' '.join((request.GET.get('q') or '').split())[:80]
+    if len(q) < 3:
+        return JsonResponse({'results': [], 'osm_ok': True})
+    return JsonResponse(search_schools(q, School))
